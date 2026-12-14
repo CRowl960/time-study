@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>作業時間観測</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Inter:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 現場の計測器。静かで正確、押し間違えない。
+   IDEA: 作業要素の帯（ガントのような色ブロック）。記録すると帯が伸び、修正は帯の端を動かす。
+   PICTURE: 動画と、その下のタイムラインの帯。記録タブでは大きな記録ボタンが主役。
+   COLOUR and TYPE: 白地・墨・深いティール。作業ごとに落ち着いた色、イレギュラーだけ橙。Noto Sans JP＋Interの等幅数字。
+   LAYOUT: 上バー→動画→操作→帯→タブの中身→下のタブ（親指の届く位置）。横向きは左に動画と帯、右に中身。 */
+:root{--top:52px;--nav:60px;color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e8eeee);--sub:light-dark(#5b6168,#9aa7a8);--line:light-dark(#e1e5e8,#24343a);--card:light-dark(#f3f5f6,#152126);--ac:light-dark(#0b5d63,#3fb6b0);--acInk:light-dark(#ffffff,#06201f);--soft:light-dark(#e3f0f0,#12302f);--warn:light-dark(#b3261e,#ff8a80);--irr:light-dark(#c2410c,#ff9e66);--irrSoft:light-dark(#fff1e8,#2a1a10)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom))}
+.num{font-family:Inter,"Noto Sans JP",sans-serif;font-variant-numeric:tabular-nums}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button,select,.btn{font:inherit;color:inherit;min-height:44px;min-width:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;touch-action:manipulation}
+button:focus-visible,input:focus-visible,select:focus-visible,.btn:focus-within{outline:3px solid var(--ac);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+.ic{padding:0;width:44px}.pri{background:var(--ac);color:var(--acInk);border-color:var(--ac);font-weight:700}.ghost{background:none;border-color:transparent}
+.btn input{display:none}
+input[type=text],input[type=number],select{font:inherit;font-size:16px;min-height:44px;padding:0 10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+[hidden]{display:none!important}
+
+/* 上バー */
+.top{position:sticky;top:0;z-index:6;height:var(--top);display:flex;align-items:center;gap:4px;padding:0 max(2vw,6px);background:var(--bg);border-bottom:1px solid var(--line)}
+.top .ttl{flex:1;justify-content:flex-start;border:0;background:none;padding:0 6px;font-weight:700;gap:4px;overflow:hidden}
+.top .ttl span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .ttl .ax{color:var(--ac);flex:none;font-size:14px;border:1px solid var(--ac);border-radius:999px;padding:0 8px;line-height:24px}
+.top .ttl svg.i{width:16px;height:16px;color:var(--sub)}
+
+/* 舞台：動画・操作・帯 */
+.stage{position:sticky;top:var(--top);z-index:4;background:var(--bg);padding:0 max(2vw,8px) 6px;box-shadow:0 1px 0 var(--line)}
+body.t-stats .stage,body.t-cmp .stage{display:none}
+/* 修正タブは記録一覧まで届くよう、動画を固定しない（一覧で選ぶと上へ戻る） */
+@media(max-width:959px) and (orientation:portrait){body.t-edit .stage{position:static}}
+.vid{position:relative;background:#000;min-height:180px}
+.vid video{display:block;width:100%;height:auto;max-height:34vh;max-height:34dvh;margin:0 auto;background:#000}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:#d5dddd}
+.empty .btn{flex-direction:column;min-height:110px;padding:14px 26px;background:none;border:2px dashed #5c6b6e;color:#e8eeee}
+.empty svg.i{width:36px;height:36px}
+.tnow{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.62);color:#fff;font-size:13px;padding:2px 8px;border-radius:8px;pointer-events:none;display:flex;gap:6px;align-items:center}
+.tnow svg.i{width:13px;height:13px}.tnow small{opacity:.75;font-size:11px}
+.ctrl{display:flex;align-items:center;gap:6px;margin-top:6px}
+.ctrl .step{min-width:54px;padding:0 6px;font-size:14px}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-left:auto}
+.seg button{border:0;border-radius:0;min-width:42px;padding:0 6px;font-size:14px;background:var(--card)}
+.seg button[aria-pressed=true]{background:var(--ac);color:var(--acInk);font-weight:700}
+@media(max-width:360px){.ctrl{gap:4px}.ctrl .ic{width:40px;min-width:40px}.seg button{min-width:34px}}
+
+/* タイムラインの帯 */
+.tlw{margin-top:6px;position:relative}
+.tlbar{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);margin-bottom:2px}
+.tlbar .sp{flex:1}
+.tlbar button{min-height:30px;min-width:34px;padding:0 6px;border-radius:8px;font-size:13px}
+.tl{position:relative;height:46px;overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:10px;background:var(--card);touch-action:pan-x;scrollbar-width:none}
+.tl::-webkit-scrollbar{display:none}
+body.t-edit .tl{height:78px}
+.tlin{position:relative;height:100%}
+.blk{position:absolute;top:4px;height:calc(100% - 20px);border-radius:4px;color:#fff;font-size:11px;line-height:1.2;padding:2px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;border:1px solid rgba(0,0,0,.15)}
+.blk.sel{outline:3px solid var(--ink);outline-offset:-1px;z-index:2}
+.iblk{position:absolute;bottom:3px;height:10px;border-radius:3px;background:repeating-linear-gradient(135deg,var(--irr) 0 4px,transparent 4px 7px);border:1px solid var(--irr);cursor:pointer}
+.iblk.sel{outline:2px solid var(--ink)}
+.ph{position:absolute;top:0;bottom:0;width:2px;background:var(--warn);pointer-events:none;z-index:3}
+.stm{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed var(--ink);pointer-events:none;opacity:.6}
+.hdl{position:absolute;top:0;bottom:0;width:28px;margin-left:-14px;z-index:4;cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center}
+.hdl::before{content:'';width:8px;height:60%;border-radius:4px;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
+.hdl.on::before{background:var(--ac)}
+
+/* タブの中身 */
+main{padding:10px max(2vw,8px) 16px}
+.pane[hidden]{display:none}
+.lapRow{display:flex;gap:14px;align-items:stretch}
+.lap{flex:1;min-height:118px;border:0;border-radius:20px;background:var(--ac);color:var(--acInk);flex-direction:column;gap:2px;padding:10px 14px;user-select:none;-webkit-user-select:none;transition:transform .08s}
+.lap:active{transform:scale(.985)}
+.lap .tag{font-size:13px;opacity:.85;display:inline-flex;align-items:center;gap:4px}
+.lap .tag svg.i{width:16px;height:16px}
+.lap b{font-size:clamp(24px,6.5vw,38px);line-height:1.15;word-break:break-word;text-align:center}
+.lap small{font-size:12px;opacity:.8}
+.lap.start{background:var(--ink);color:var(--bg)}
+.lap.ok{animation:okf .4s}@keyframes okf{from{filter:brightness(1.45)}}
+.lap.ng{background:var(--warn)!important;color:#fff!important;animation:shake .3s}@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.irrB{width:80px;flex-direction:column;gap:2px;font-size:11px;color:var(--sub);padding:0 2px}
+.irrB svg{color:var(--irr)}
+.irrB.on{background:var(--irr);border-color:var(--irr);color:#fff;font-weight:700}.irrB.on svg{color:#fff}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.row .push{margin-left:auto}
+.chip{min-height:40px;font-size:14px;padding:0 10px}
+.chip svg.i{width:18px;height:18px}
+.memoBar{display:flex;gap:6px;align-items:center;margin-top:10px;padding:6px;border:1px solid var(--irr);border-radius:12px;background:var(--irrSoft)}
+.memoBar>svg.i{color:var(--irr);width:18px;height:18px}
+.memoBar .chips{display:flex;gap:6px;overflow-x:auto;flex:1}
+.memoBar .chips button{flex:none;min-height:38px;font-size:14px;border-radius:999px;padding:0 12px;background:var(--bg)}
+.memoBar>button{min-height:38px;min-width:38px;padding:0;border:0;background:none;color:var(--sub)}
+h4{font-size:13px;color:var(--sub);font-weight:500;margin:16px 0 6px}
+.recent{list-style:none;margin:0;padding:0;font-size:14px}
+.recent li{display:flex;gap:8px;padding:6px 2px;border-bottom:1px solid var(--line);align-items:center}
+.recent .sw{width:10px;height:10px;border-radius:3px;flex:none}
+.recent .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent .d{font-weight:700}
+
+/* 修正タブ */
+.ed{border:2px solid var(--ac);border-radius:16px;padding:10px;display:grid;gap:8px}
+.ed .eh{display:flex;align-items:center;gap:6px}
+.ed .eh b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed .eh button{min-height:40px;min-width:40px}
+.which{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.which button{flex:1;border:0;border-radius:0;min-height:40px;font-size:14px;background:var(--card)}
+.which button[aria-pressed=true]{background:var(--ac);color:var(--acInk);font-weight:700}
+.nudge{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.nudge button{padding:0 2px;font-size:14px;min-height:48px}
+.info{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px;color:var(--sub)}
+.info b{color:var(--ink);font-size:16px}.info .c{color:var(--ac)}
+.ed .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.ed .two>*{min-height:40px;font-size:14px}
+.ed input[type=text]{min-height:40px;font-size:15px}
+.list{list-style:none;margin:8px 0 0;padding:0}
+.list li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.list li.on{background:var(--soft)}
+.list li.irr{background:var(--irrSoft)}
+.list .n{color:var(--sub);font-size:13px}
+.list .nm small{display:block;color:var(--sub);font-size:11px}
+.list .lp{color:var(--sub);font-size:13px}
+.list .d{font-weight:700;text-align:right;min-width:3.4em}
+.none{color:var(--sub);padding:24px 4px;text-align:center}
+
+/* 集計タブ */
+.card{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+.card .hd{display:flex;align-items:baseline;gap:8px}
+.card .hd b{flex:1}
+.card .hd .sw{width:12px;height:12px;border-radius:3px;display:inline-block}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+.stats div{background:var(--card);border-radius:10px;padding:4px 8px}
+.stats span{display:block;font-size:11px;color:var(--sub)}
+.stats strong{font-size:18px}
+.dots{position:relative;height:30px;margin-top:8px;border-bottom:1px solid var(--line)}
+.dots button{position:absolute;top:6px;width:18px;height:18px;min-height:0;min-width:0;padding:0;margin-left:-9px;border-radius:50%;border:2px solid var(--bg)}
+.dots .avg{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed var(--sub)}
+.dscale{display:flex;justify-content:space-between;font-size:11px;color:var(--sub)}
+.exp{position:sticky;top:calc(var(--top) + 6px);z-index:2;display:flex;gap:8px;margin-bottom:12px}
+.exp .pri{flex:1}
+
+/* 比較タブ */
+.cmpTop{display:flex;gap:6px;align-items:center;overflow-x:auto;padding-bottom:6px}
+.cmpTop button{flex:none;min-height:38px;font-size:14px;border-radius:999px;padding:0 12px}
+.cmpTop button[aria-pressed=true]{background:var(--ac);color:var(--acInk);border-color:var(--ac);font-weight:700}
+.cmpTop button.irrc[aria-pressed=true]{background:var(--irr);border-color:var(--irr);color:#fff}
+.cmpTop .sep{width:1px;height:24px;background:var(--line);flex:none}
+.cmpGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(min-width:700px){.cmpGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1100px){.cmpGrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* Android版Firefoxは、角丸＋はみ出し切り取りの中の動画や、動画の半透明化で描画が崩れるため使わない */
+.tile{position:relative;background:#000;cursor:pointer}
+.tile.big{grid-column:1/-1}
+.tile video{display:block;width:100%;height:auto}
+.tile.done::after{content:'';position:absolute;inset:0;background:rgba(0,0,0,.55);pointer-events:none}
+.tile .tl2,.tile .bd,.tile .fin{z-index:1}
+.tile .tl2{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:baseline;gap:6px;padding:3px 6px;background:rgba(0,0,0,.62);color:#fff;font-size:12px}
+.tile .tl2 b{font-size:15px}
+.tile .bd{position:absolute;top:4px;left:4px;font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;color:#fff}
+.tile .bd.fast{background:var(--ac)}.tile .bd.slow{background:var(--irr)}
+.tile .fin{position:absolute;top:4px;right:4px;font-size:11px;color:#fff;background:rgba(0,0,0,.6);padding:1px 6px;border-radius:6px}
+.cmpBar{position:sticky;bottom:calc(var(--nav) + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);padding:8px 0;margin-top:10px;display:grid;gap:6px}
+.cmpBar .row{margin:0;flex-wrap:nowrap}
+.cmpBar input[type=range]{flex:1;accent-color:var(--ac);min-height:36px}
+.cmpBar .off{min-width:5.5em;text-align:right;font-size:14px}
+
+/* 下のタブ */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{border:0;border-radius:0;background:none;flex-direction:column;gap:2px;min-height:var(--nav);font-size:12px;color:var(--sub)}
+.tabs button[aria-current=page]{color:var(--ac);font-weight:700}
+.tabs button[aria-current=page] svg{stroke-width:2.5}
+
+/* お知らせ（動画の上） */
+.toast{position:fixed;left:50%;top:calc(var(--top) + 10px);transform:translate(-50%,-10px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;z-index:20;max-width:calc(100vw - 24px)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.toast.act{pointer-events:auto;display:flex;gap:12px;align-items:center}
+.toast .tbtn{min-height:36px;min-width:0;background:none;border:1px solid currentColor;color:inherit;font-weight:700;padding:0 12px;flex:none}
+
+/* シート */
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.ov.open{display:flex}
+.sh{background:var(--bg);color:var(--ink);border-radius:18px 18px 0 0;width:100%;max-width:560px;max-height:88vh;max-height:88dvh;overflow-y:auto;padding:0 16px calc(20px + env(safe-area-inset-bottom))}
+@media(min-width:700px){.ov{align-items:center}.sh{border-radius:18px}}
+.sh .hd{display:flex;align-items:center;gap:8px;position:sticky;top:0;background:var(--bg);padding:12px 0 8px;z-index:2}
+.sh .hd h3{flex:1;margin:0;font-size:18px;display:flex;align-items:center;gap:8px}
+.menu{display:grid;gap:8px}
+.menu button{justify-content:flex-start;min-height:52px;font-size:16px}
+.hint{font-size:12px;color:var(--sub);margin:10px 0 0;display:flex;gap:6px;align-items:flex-start}
+.hint svg.i{width:16px;height:16px;margin-top:1px}
+.lst{list-style:none;margin:0;padding:0}
+.lst li{display:flex;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.lst .ln{flex:1;justify-content:flex-start;border:0;background:none;text-align:left;padding:0 4px;gap:8px}
+.lst .ln small{display:block;color:var(--sub);font-size:12px}
+.lst li.on .ln{color:var(--ac);font-weight:700}
+.lst li button.ic{border:0;background:none;color:var(--sub)}
+.arm{color:var(--warn)!important;border-color:var(--warn)!important}
+.tpl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tpl select,.tpl input{flex:1 1 9em}
+.task{padding:8px 0;border-bottom:1px solid var(--line)}
+.task .tp{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px;align-items:center}
+.task .sw{width:14px;height:14px;border-radius:4px}
+.rule{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;padding-left:22px;font-size:14px}
+.rule>svg.i{color:var(--sub);width:18px;height:18px}
+.stepper{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.stepper button{border:0;border-radius:0;min-height:38px;min-width:38px;padding:0}
+.stepper b{min-width:6.2em;text-align:center;font-size:14px}
+.pills{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap}
+.pills span{font-size:12px;color:var(--sub)}
+.pills button{min-height:34px;min-width:34px;padding:0;border-radius:999px;font-size:14px}
+.pills button[aria-pressed=true]{background:var(--ac);color:var(--acInk);border-color:var(--ac);font-weight:700}
+.pills input{width:5em;min-height:34px}
+.pvw{overflow-x:auto;margin-top:8px;border:1px solid var(--line);border-radius:12px}
+.pv{border-collapse:collapse;font-size:13px}
+.pv th,.pv td{border-bottom:1px solid var(--line);padding:4px 5px;text-align:center}
+.pv th{font-size:11px;color:var(--sub);font-weight:500}
+.pv td:first-child,.pv th:first-child{text-align:left;white-space:nowrap;max-width:9em;overflow:hidden;text-overflow:ellipsis;position:sticky;left:0;background:var(--bg)}
+.pv .dot{display:inline-block;width:10px;height:10px;border-radius:50%}
+.cap{font-size:12px;color:var(--sub);margin:6px 0 0}
+.nextList{display:grid;gap:8px;margin-top:8px}
+.nextList button{justify-content:flex-start;min-height:48px}
+.nextList button[aria-current=true]{background:var(--soft);border-color:var(--ac);color:var(--ac);font-weight:700}
+.cycStep{display:flex;align-items:center;gap:8px;justify-content:center}
+.cycStep b{min-width:5em;text-align:center;font-size:18px}
+.big{font-size:28px;font-weight:700}
+textarea{width:100%;height:110px;font:13px/1.4 monospace;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px;margin-top:8px}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px}
+
+/* PC */
+@media(min-width:960px){
+  body{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:24px;padding:0 max(2vw,16px) calc(var(--nav) + 8px)}
+  .top{grid-column:1/-1}
+  .stage{grid-column:1;grid-row:2;align-self:start;box-shadow:none;padding:10px 0}
+  main{grid-column:2;grid-row:2;padding:10px 0}
+  body.t-stats main,body.t-cmp main{grid-column:1/-1}
+  .vid video{max-height:56vh}
+  .tabs{left:50%;transform:translateX(-50%);max-width:560px;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0}
+}
+/* スマホ横 */
+@media (orientation:landscape) and (max-height:560px){
+  :root{--top:44px;--nav:46px}
+  body{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:12px;padding:0 10px calc(var(--nav) + env(safe-area-inset-bottom))}
+  .top{grid-column:1/-1}
+  .stage{grid-column:1;grid-row:2;align-self:start;box-shadow:none;padding:4px 0;position:sticky;top:var(--top)}
+  main{grid-column:2;grid-row:2;padding:4px 0}
+  body.t-stats main,body.t-cmp main{grid-column:1/-1}
+  .vid video{max-height:calc(100dvh - var(--top) - var(--nav) - 120px)}
+  .lap{min-height:90px}
+  .tabs button{flex-direction:row;gap:6px;font-size:13px}
+}
+@media (prefers-reduced-motion:reduce){.lap,.toast{transition:none}.lap.ok,.lap.ng{animation:none}}
+</style>
+</head>
+<body class="t-rec">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+ <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5v14M17 5v14" stroke-width="3"/></symbol>
+ <symbol id="i-back" viewBox="0 0 24 24"><path d="M11 7 6 12l5 5M18 7l-5 5 5 5"/></symbol>
+ <symbol id="i-fwd" viewBox="0 0 24 24"><path d="m13 7 5 5-5 5M6 7l5 5-5 5"/></symbol>
+ <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+ <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+ <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></symbol>
+ <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+ <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+ <symbol id="i-lib" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5v4M16 5v4"/></symbol>
+ <symbol id="i-set" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="5" cy="6" r="1.3"/><circle cx="5" cy="12" r="1.3"/><circle cx="5" cy="18" r="1.3"/></symbol>
+ <symbol id="i-axis" viewBox="0 0 24 24"><path d="M4 7h10M4 12h16M4 17h7"/><circle cx="17" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></symbol>
+ <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+ <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+ <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+ <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
+ <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></symbol>
+ <symbol id="i-l" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+ <symbol id="i-r" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+ <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+ <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z" fill="currentColor"/></symbol>
+ <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></symbol>
+ <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></symbol>
+ <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4"/></symbol>
+ <symbol id="i-end" viewBox="0 0 24 24"><path d="M5 12h12M13 7l5 5-5 5M20 5v14"/></symbol>
+ <symbol id="i-start" viewBox="0 0 24 24"><path d="M4 5v14M8 12h12M16 7l5 5-5 5"/></symbol>
+ <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></symbol>
+ <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+ <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/></symbol>
+ <symbol id="i-memo" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></symbol>
+ <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+ <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7M8 20v-6h8v6"/></symbol>
+ <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="4" width="8" height="7" rx="1"/><rect x="3" y="13" width="8" height="7" rx="1"/><rect x="13" y="13" width="8" height="7" rx="1"/></symbol>
+ <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 4v6h6"/><path d="M5 15a8 8 0 1 0 2-8.5L4 10"/></symbol>
+ <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+ <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></symbol>
+ <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+ <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></symbol>
+</svg>
+
+<header class="top">
+ <button class="ttl" id="ttl" title="記録の軸"><span id="sessTxt">作業時間観測</span><span class="ax" id="axTxt" hidden></span><svg class="i"><use href="#i-down"/></svg></button>
+ <button class="ic ghost" id="menuBtn" aria-label="メニュー"><svg class="i"><use href="#i-menu"/></svg></button>
+</header>
+
+<section class="stage" id="stage">
+ <div class="vid" id="vbox">
+  <video id="v" playsinline preload="auto"></video>
+  <span class="tnow num" id="tnow" hidden><span id="tRelW" hidden><svg class="i"><use href="#i-flag"/></svg><span id="tRel"></span></span><small id="tAbs"></small></span>
+  <div class="empty" id="vempty"><label class="btn"><svg class="i"><use href="#i-film"/></svg><span id="emptyMsg">動画を選ぶ</span><input type="file" id="file" accept="video/*"></label></div>
+ </div>
+ <div class="ctrl">
+  <button class="ic" id="back" aria-label="戻る"><svg class="i"><use href="#i-back"/></svg></button>
+  <button class="step num" id="step" title="移動する幅">1秒</button>
+  <button class="ic" id="fwd" aria-label="進む"><svg class="i"><use href="#i-fwd"/></svg></button>
+  <button class="ic pri" id="play" aria-label="再生"><svg class="i"><use href="#i-play"/></svg></button>
+  <div class="seg" id="speed" role="group" aria-label="再生速度"><button data-r="0.25">¼</button><button data-r="0.5">½</button><button data-r="1" aria-pressed="true">1×</button></div>
+ </div>
+ <div class="tlw">
+  <div class="tlbar" id="tlbar" hidden><span>タイムライン（端をドラッグで修正）</span><span class="sp"></span><button id="zOut" aria-label="縮小"><svg class="i"><use href="#i-minus"/></svg></button><button id="zIn" aria-label="拡大"><svg class="i"><use href="#i-plus"/></svg></button></div>
+  <div class="tl" id="tl" aria-label="タイムライン"><div class="tlin" id="tlin"></div></div>
+ </div>
+</section>
+
+<main>
+ <!-- 記録 -->
+ <section class="pane" id="pRec">
+  <div class="lapRow">
+   <button class="lap start" id="lap"><span class="tag num" id="lapTag"></span><b id="lapMain"></b><small id="lapHint"></small></button>
+   <button class="irrB" id="irrBtn" aria-pressed="false"><svg class="i"><use href="#i-alert"/></svg><span id="irrLbl">イレギュラー</span></button>
+  </div>
+  <div class="memoBar" id="memoBar" hidden><svg class="i"><use href="#i-memo"/></svg><div class="chips" id="mbChips"></div><button id="mbEdit" aria-label="メモを書く"><svg class="i"><use href="#i-edit"/></svg></button><button id="mbX" aria-label="あとで"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="row">
+   <button class="chip" id="startBtn"><svg class="i"><use href="#i-flag"/></svg><span class="num" id="startLbl">—</span></button>
+   <button class="chip" id="nextBtn"><svg class="i"><use href="#i-next"/></svg><span id="nextLbl">—</span><svg class="i"><use href="#i-down"/></svg></button>
+   <button class="chip push" id="undo"><svg class="i"><use href="#i-undo"/></svg>取消</button>
+  </div>
+  <h4>直近の記録</h4>
+  <ul class="recent" id="recent"></ul>
+ </section>
+
+ <!-- 修正 -->
+ <section class="pane" id="pEdit" hidden>
+  <div class="ed" id="edBox">
+   <div class="eh"><svg class="i"><use href="#i-edit"/></svg><b id="edTitle"></b><button class="ic" id="edPrev" aria-label="前の記録"><svg class="i"><use href="#i-l"/></svg></button><button class="ic" id="edNext" aria-label="次の記録"><svg class="i"><use href="#i-r"/></svg></button></div>
+   <div class="which" role="group" aria-label="直す境目"><button data-w="beg"><svg class="i"><use href="#i-start"/></svg>始まり</button><button data-w="end" aria-pressed="true"><svg class="i"><use href="#i-end"/></svg>終わり</button></div>
+   <div class="nudge"><button data-n="-0.0333">−1コマ</button><button data-n="-0.1">−0.1秒</button><button data-n="0.1">+0.1秒</button><button data-n="0.0333">+1コマ</button></div>
+   <div class="info num" id="edInfo"></div>
+   <div class="two"><button id="edNow"><svg class="i"><use href="#i-clock"/></svg>今の位置にする</button><button id="edRep" aria-pressed="false"><svg class="i"><use href="#i-loop"/></svg>くり返し再生</button></div>
+   <div class="two"><select id="edTask" aria-label="作業名"></select><input type="text" id="edMemo" placeholder="メモ" aria-label="メモ"></div>
+   <div class="two"><button id="edRevert" disabled><svg class="i"><use href="#i-undo"/></svg>この記録の変更を戻す</button><button id="edDel"><svg class="i"><use href="#i-trash"/></svg>削除</button></div>
+  </div>
+  <p class="none" id="edNone" hidden>まだ記録がありません</p>
+  <ul class="list" id="list"></ul>
+ </section>
+
+ <!-- 集計 -->
+ <section class="pane" id="pStats" hidden>
+  <div class="exp"><button class="pri" id="xlsx"><svg class="i"><use href="#i-dl"/></svg>xlsxで書き出す</button><button id="copyBtn"><svg class="i"><use href="#i-copy"/></svg>表をコピー</button></div>
+  <div id="statsBox"></div>
+ </section>
+
+ <!-- 比較 -->
+ <section class="pane" id="pCmp" hidden>
+  <div class="cmpTop" id="cmpChips"></div>
+  <div class="cmpGrid" id="cmpGrid"></div>
+  <div class="cmpBar">
+   <div class="row"><span class="off num" id="cmpOff">+0.00秒</span><input type="range" id="cmpRange" min="0" max="1" step="0.01" value="0" aria-label="そろえた開始からの時間"></div>
+   <div class="row">
+    <button class="ic" id="cmpBack" aria-label="1コマ戻る"><svg class="i"><use href="#i-back"/></svg></button>
+    <button class="ic pri" id="cmpPlay" aria-label="そろえて再生"><svg class="i"><use href="#i-play"/></svg></button>
+    <button class="ic" id="cmpFwd" aria-label="1コマ進む"><svg class="i"><use href="#i-fwd"/></svg></button>
+    <button class="ic" id="cmpRestart" aria-label="最初から"><svg class="i"><use href="#i-restart"/></svg></button>
+    <div class="seg" id="cmpSpeed" role="group" aria-label="再生速度"><button data-r="0.25">¼</button><button data-r="0.5" aria-pressed="true">½</button><button data-r="1">1×</button></div>
+   </div>
+  </div>
+ </section>
+</main>
+
+<nav class="tabs" aria-label="画面の切り替え">
+ <button data-tab="rec" aria-current="page"><svg class="i"><use href="#i-rec"/></svg>記録</button>
+ <button data-tab="edit"><svg class="i"><use href="#i-edit"/></svg>修正</button>
+ <button data-tab="stats"><svg class="i"><use href="#i-chart"/></svg>集計</button>
+ <button data-tab="cmp"><svg class="i"><use href="#i-grid"/></svg>比較</button>
+</nav>
+
+<!-- メニュー -->
+<div class="ov" id="ovMenu"><div class="sh"><div class="hd"><h3>メニュー</h3><button class="ic ghost" data-close aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <div class="menu">
+  <button id="mLib"><svg class="i"><use href="#i-lib"/></svg>保存した動画と記録</button>
+  <button id="mSet"><svg class="i"><use href="#i-set"/></svg>作業とループの設定</button>
+  <button id="mAxis"><svg class="i"><use href="#i-axis"/></svg>記録の軸</button>
+  <label class="btn" style="justify-content:flex-start;min-height:52px"><svg class="i"><use href="#i-film"/></svg>新しい動画で始める<input type="file" id="file2" accept="video/*"></label>
+  <label class="btn" style="justify-content:flex-start;min-height:52px"><svg class="i"><use href="#i-import"/></svg>ファイルから再開（xlsx・CSV）<input type="file" id="fileImp" accept=".xlsx,.xls,.csv,.tsv,.txt"></label>
+ </div>
+</div></div>
+
+<!-- 保存一覧 -->
+<div class="ov" id="ovLib"><div class="sh"><div class="hd"><h3><svg class="i"><use href="#i-lib"/></svg>保存した動画と記録</h3><button class="ic ghost" data-close aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <ul class="lst" id="lib"></ul>
+ <div class="row"><label class="btn"><svg class="i"><use href="#i-swap"/></svg>今の記録の動画を差し替え<input type="file" id="file3" accept="video/*"></label></div>
+ <details><summary><svg class="i"><use href="#i-copy"/></svg>貼り付けて再開（コピーした表から）</summary><textarea id="pasteIn" placeholder="コピーした表をここに貼り付け"></textarea><div class="row"><button class="pri" id="pasteGo">この表で再開</button></div></details>
+ <p class="hint"><svg class="i"><use href="#i-info"/></svg><span>この端末のこのブラウザ内に保存されます。</span></p>
+</div></div>
+
+<!-- 設定 -->
+<div class="ov" id="ovSet"><div class="sh"><div class="hd"><h3><svg class="i"><use href="#i-set"/></svg>作業とループ</h3><button class="ic ghost" data-close aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <div id="tasks"></div>
+ <div class="row"><button id="addTask"><svg class="i"><use href="#i-plus"/></svg>作業を追加</button></div>
+ <h4>ループの確認</h4><div id="preview"></div>
+ <h4>テンプレート</h4>
+ <div class="tpl"><select id="tplSel" aria-label="テンプレート"></select><button id="tplLoad">読み込む</button><button class="ic" id="tplDel" aria-label="削除"><svg class="i"><use href="#i-trash"/></svg></button></div>
+ <div class="tpl" style="margin-top:8px"><input type="text" id="tplName" placeholder="今の作業リストの名前"><button id="tplSave"><svg class="i"><use href="#i-save"/></svg>保存</button></div>
+</div></div>
+
+<!-- 軸 -->
+<div class="ov" id="ovAxis"><div class="sh"><div class="hd"><h3><svg class="i"><use href="#i-axis"/></svg>記録の軸</h3><button class="ic ghost" data-close aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <ul class="lst" id="axList"></ul>
+ <div class="tpl" style="margin-top:12px"><input type="text" id="axName" placeholder="新しい軸の名前（例：左手）"><button class="pri" id="axAdd"><svg class="i"><use href="#i-plus"/></svg>追加</button></div>
+ <p class="hint"><svg class="i"><use href="#i-info"/></svg><span>同じ動画に別の分け方の記録（右手・左手など）を持てます。軸ごとに作業・ループ・記録が別々で、開始位置は共通です。</span></p>
+</div></div>
+
+<!-- 開始位置 -->
+<div class="ov" id="ovStart"><div class="sh"><div class="hd"><h3><svg class="i"><use href="#i-flag"/></svg>開始位置</h3><button class="ic ghost" data-close aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <div class="big num" id="startBig">—</div>
+ <div class="row"><button class="pri" id="startNow"><svg class="i"><use href="#i-clock"/></svg>今の位置にする</button><button id="startZero">動画の0秒</button><button class="ic" id="startGo" aria-label="開始位置へ移動"><svg class="i"><use href="#i-film"/></svg></button></div>
+ <div class="row"><button id="startShift"><svg class="i"><use href="#i-swap"/></svg>記録ごとずらす</button></div>
+ <p class="hint"><svg class="i"><use href="#i-info"/></svg><span>「今の位置にする」はラップを計算し直します。「記録ごとずらす」はラップを変えずに位置だけ合わせます（読み込んだ記録を動画に合わせるとき）。</span></p>
+</div></div>
+
+<!-- 次の作業 -->
+<div class="ov" id="ovNext"><div class="sh"><div class="hd"><h3><svg class="i"><use href="#i-next"/></svg>次に記録する作業</h3><button class="ic ghost" data-close aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <div class="cycStep"><button class="ic" id="nPrev" aria-label="前の周"><svg class="i"><use href="#i-l"/></svg></button><b class="num" id="nCyc">1周目</b><button class="ic" id="nNext" aria-label="次の周"><svg class="i"><use href="#i-r"/></svg></button></div>
+ <div class="nextList" id="nextList"></div>
+</div></div>
+
+<!-- イレギュラーのメモ -->
+<div class="ov" id="ovMemo"><div class="sh"><div class="hd"><h3 style="color:var(--irr)"><svg class="i"><use href="#i-alert"/></svg>イレギュラー <span class="num" id="mDur"></span></h3><button class="ic ghost" data-close aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <input type="text" id="mMemo" placeholder="何があった？" style="width:100%">
+ <div class="row"><button class="pri" id="mSave" style="flex:1">保存</button><button data-close>あとで</button></div>
+</div></div>
+
+<!-- 書き出し -->
+<div class="ov" id="ovExp"><div class="sh"><div class="hd"><h3><svg class="i"><use href="#i-dl"/></svg>書き出し</h3><button class="ic ghost" data-close aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <label for="expName" style="font-size:14px;color:var(--sub)">ファイル名</label>
+ <div class="tpl" style="margin-top:4px"><input type="text" id="expName" autocomplete="off"><span class="num" id="expExt" style="color:var(--sub)">.xlsx</span></div>
+ <p class="hint"><svg class="i"><use href="#i-info"/></svg><span id="expWhat"></span></p>
+ <div class="row"><button class="pri" id="expGo" style="flex:1"><svg class="i"><use href="#i-dl"/></svg>保存</button><button data-close>やめる</button></div>
+</div></div>
+
+<!-- コピー -->
+<div class="ov" id="ovCopy"><div class="sh"><div class="hd"><h3><svg class="i"><use href="#i-copy"/></svg>表をコピー</h3><button class="ic ghost" data-close aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <p class="hint" id="noDl" hidden><svg class="i"><use href="#i-info"/></svg><span>この画面ではファイルの保存が使えません（claude.aiにログインしていない場合など）。</span></p>
+ <p class="hint"><svg class="i"><use href="#i-info"/></svg><span>今の軸の記録です。Excelやスプレッドシートに貼り付けると表になります。</span></p>
+ <textarea id="csv" readonly></textarea>
+ <div class="row"><button class="pri" id="copy"><svg class="i"><use href="#i-copy"/></svg>コピー</button></div>
+</div></div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const v=$('v');
+/* ===== 共通の処理（保存・ループ計算・書き出し・読み込み） ===== */
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=t=>{if(t==null||isNaN(t))return'—';const neg=t<0;t=Math.abs(t);const m=Math.floor(t/60),s=t-m*60;return(neg?'−':'')+m+':'+(s<10?'0':'')+s.toFixed(2)};
+const r2=x=>Math.round(x*100)/100;
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const ico=n=>`<svg class="i"><use href="#i-${n}"/></svg>`;
+const IRR='イレギュラー';
+const PRESETS=['部品を落とした','話しかけられた','探していた','やり直し','待ち','持ち替え'];
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,x)=>{try{localStorage.setItem(k,x)}catch(e){}}};
+/* ---- 保存（IndexedDB） ---- */
+let db=null;
+const openDB=()=>new Promise(res=>{try{const q=indexedDB.open('timestudy',2);
+  q.onupgradeneeded=()=>{const d=q.result;
+    if(!d.objectStoreNames.contains('sessions'))d.createObjectStore('sessions',{keyPath:'id'});
+    if(!d.objectStoreNames.contains('videos'))d.createObjectStore('videos');
+    if(!d.objectStoreNames.contains('templates'))d.createObjectStore('templates',{keyPath:'id'})};
+  q.onsuccess=()=>{const d=q.result;d.onversionchange=()=>d.close();res(d)};q.onerror=()=>res(null);q.onblocked=()=>say('古いページが別のタブで開いています。閉じると続きます')}catch(e){res(null)}});
+const tx=(store,mode,fn)=>new Promise((res,rej)=>{if(!db)return rej('nodb');try{const t=db.transaction(store,mode),s=t.objectStore(store);const r=fn(s);t.oncomplete=()=>res(r&&r.result);t.onerror=t.onabort=()=>rej(t.error)}catch(e){rej(e)}});
+/* 記録の軸：今の軸の中身はS直下（tasks/recs/irr/irrOpen/cur）に置き、保存時にtracksへ書き戻す */
+const TF=['tasks','recs','irr','irrOpen','cur'];
+const syncTrackOf=s=>{if(!s||!s.tracks)return;const t=s.tracks.find(x=>x.id===s.tk);if(t)for(const f of TF)t[f]=s[f]};
+const putS=s=>{syncTrackOf(s);return tx('sessions','readwrite',x=>x.put(s)).catch(()=>{})};
+const allS=()=>tx('sessions','readonly',x=>x.getAll()).catch(()=>[]);
+const delS=id=>tx('sessions','readwrite',x=>x.delete(id)).catch(()=>{});
+const putV=(id,b)=>tx('videos','readwrite',x=>x.put(b,id));
+const getV=id=>tx('videos','readonly',x=>x.get(id)).catch(()=>null);
+const delV=id=>tx('videos','readwrite',x=>x.delete(id)).catch(()=>{});
+const putT=t=>tx('templates','readwrite',x=>x.put(t)).catch(()=>{});
+const allT=()=>tx('templates','readonly',x=>x.getAll()).catch(()=>[]);
+const delTpl=id=>tx('templates','readwrite',x=>x.delete(id)).catch(()=>{});
+
+let sessions=[],templates=[],S=null,saveT;
+/* 記録は押した瞬間に保存。再生位置だけ少し遅らせて保存 */
+const persist=()=>{if(!S)return;S.updated=Date.now();clearTimeout(saveT);putS(S)};
+const persistSoon=()=>{if(!S)return;const s=S;clearTimeout(saveT);saveT=setTimeout(()=>putS(s),400)};
+const flush=()=>{if(S){clearTimeout(saveT);putS(S)}};
+const defTasks=()=>['部品を取る','部品を置く','ねじを締める','検査する','箱に入れる'].map(n=>({id:uid(),name:n,every:1,off:1}));
+const fixT=t=>{t.irr=t.irr||[];t.irrOpen=t.irrOpen||null;t.recs=t.recs||[];t.cur=t.cur||{c:1,p:0};t.recs.forEach(r=>{if(r.memo==null)r.memo=''});t.tasks.forEach(k=>{k.every=Math.max(1,k.every|0);k.off=Math.min(Math.max(1,k.off|0),k.every)})};
+const fix=s=>{
+  if(!s.tracks||!s.tracks.length){s.tracks=[{id:uid(),name:'軸1',tasks:s.tasks,recs:s.recs,irr:s.irr||[],irrOpen:s.irrOpen||null,cur:s.cur||{c:1,p:0}}];s.tk=s.tracks[0].id}
+  s.tracks.forEach(fixT);
+  const t=s.tracks.find(x=>x.id===s.tk)||s.tracks[0];s.tk=t.id;for(const f of TF)s[f]=t[f];return s};
+const totalRecs=s=>s.tracks?s.tracks.reduce((a,t)=>a+(t.recs?t.recs.length:0),0):s.recs.length;
+const newSession=name=>{
+  const last=[...sessions].sort((a,b)=>b.updated-a.updated)[0];
+  return{id:uid(),name:name||'無題',created:Date.now(),updated:Date.now(),
+    tasks:last?last.tasks.map(t=>({...t})):defTasks(),recs:[],irr:[],irrOpen:null,start:null,cur:{c:1,p:0},pos:0,hasVideo:false}};
+const newSessionFixed=name=>fix(newSession(name));
+
+/* ---- ループ計算 ---- */
+const seqOf=c=>S?S.tasks.filter(t=>(c-1)%t.every===(t.off-1)%t.every):[];
+const norm=cur=>{let {c,p}=cur;for(let i=0;i<200;i++){if(p<seqOf(c).length)return{c,p};c++;p=0}return{c:cur.c,p:0}};
+const adv=cur=>norm({c:cur.c,p:cur.p+1});
+const gcd=(a,b)=>b?gcd(b,a%b):a;
+const lcmAll=()=>S.tasks.reduce((l,t)=>l/gcd(l,t.every)*t.every,1);
+const tname=r=>{const t=S.tasks.find(x=>x.id===r.tid);return t?t.name:r.nm};
+const sortAll=()=>{S.recs.sort((a,b)=>a.t-b.t);S.irr.sort((a,b)=>a.t1-b.t1)};
+
+/* ---- 記録の並び（作業とイレギュラーを時刻順に） ---- */
+const st0=()=>S&&S.start!=null?S.start:0;
+const overlap=(a,b)=>S.irr.reduce((s,x)=>s+Math.max(0,Math.min(b,x.t1)-Math.max(a,x.t0)),0);
+const items=()=>{if(!S)return[];const st=st0(),out=[];
+  S.recs.forEach((r,i)=>{const a=i?S.recs[i-1].t:st,ov=overlap(a,r.t);out.push({k:'r',r,i,beg:a,end:r.t,lap:r.t-st,dur:r.t-a-ov,ov,c:r.c})});
+  S.irr.forEach((x,j)=>out.push({k:'i',x,j,beg:x.t0,end:x.t1,lap:x.t1-st,dur:x.t1-x.t0,c:x.c}));
+  return out.sort((a,b)=>a.end-b.end||(a.k==='i'?-1:1))};
+const lastEnd=()=>{const a=S.recs.length?S.recs[S.recs.length-1].t:-Infinity,b=S.irr.length?S.irr[S.irr.length-1].t1:-Infinity;return Math.max(a,b)};
+const exportRows=()=>[['作業名','ラップタイム(秒)','所要時間(秒)','周','メモ']].concat(items().map(x=>[x.k==='i'?IRR:tname(x.r),r2(x.lap),r2(x.dur),x.c,(x.k==='i'?x.x.memo:x.r.memo)||'']));
+/* 軸ごとにシートを作る（軸が1つなら従来どおり「記録」「作業別集計」「周ごと」） */
+const sheetSafe=t=>String(t).replace(/[\[\]:*?\/\\]/g,'_').slice(0,24)||'軸';
+const withTrack=(t,fn)=>{syncTrackOf(S);const keep=TF.map(f=>S[f]);for(const f of TF)S[f]=t[f];try{return fn()}finally{TF.forEach((f,i)=>S[f]=keep[i])}};
+const addTrackSheets=(wb,suffix)=>{
+  const RN='記録'+suffix,rows=exportRows(),enc=XLSX.utils.encode_cell;
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  for(let r=1;r<rows.length;r++)for(const c of[1,2]){const cell=ws[enc({r,c})];if(cell)cell.z='0.00'}
+  ws['!cols']=[{wch:18},{wch:16},{wch:14},{wch:6},{wch:24}];
+  const q=`'${RN.replace(/'/g,"''")}'!`,last=Math.max(2,rows.length),A=`${q}$A$2:$A$${last}`,C=`${q}$C$2:$C$${last}`,D=`${q}$D$2:$D$${last}`;
+  const data=rows.slice(1);
+  /* 作業別：古いExcelやスマホアプリでも動く関数だけを使い、計算済みの値も入れる */
+  const ws2={},put=(w,r,c,cell)=>w[enc({r,c})]=cell;
+  const stats=(w,r,name,withCount)=>{const R=r+1,d=data.filter(x=>x[0]===name).map(x=>x[2]),has=d.length>0,n=`SUMPRODUCT(--(${A}=A${R}))`;
+    const num=(c,val,f)=>put(w,r,c,has?{t:'n',v:val,f,z:'0.00'}:{t:'s',v:'',f});
+    put(w,r,0,{t:'s',v:name});
+    num(1,d.reduce((a,b)=>a+b,0)/(d.length||1),`IF(${n}=0,"",SUMPRODUCT((${A}=A${R})*${C})/${n})`);
+    num(2,has?Math.max(...d):0,`IF(${n}=0,"",SUMPRODUCT(MAX(${C}-(${A}<>A${R})*1000000)))`);
+    num(3,has?Math.min(...d):0,`IF(${n}=0,"",SUMPRODUCT(MIN(${C}+(${A}<>A${R})*1000000)))`);
+    if(withCount){put(w,r,4,{t:'n',v:d.length,f:n});num(5,d.reduce((a,b)=>a+b,0),`IF(${n}=0,"",SUMPRODUCT((${A}=A${R})*${C}))`)}};
+  ['作業名','平均(秒)','最大(秒)','最小(秒)'].forEach((h,c)=>put(ws2,0,c,{t:'s',v:h}));
+  const names=[];for(const t of S.tasks)if(t.name!==IRR&&!names.includes(t.name))names.push(t.name);
+  for(const x of data)if(x[0]!==IRR&&!names.includes(x[0]))names.push(x[0]);
+  names.forEach((n,i)=>stats(ws2,i+1,n,false));
+  const ir=names.length+2;
+  [IRR,'平均(秒)','最大(秒)','最小(秒)','回数','合計(秒)'].forEach((h,c)=>put(ws2,ir,c,{t:'s',v:h}));
+  stats(ws2,ir+1,IRR,true);
+  ws2['!ref']=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:ir+1,c:5}});
+  ws2['!cols']=[{wch:18},{wch:10},{wch:10},{wch:10},{wch:7},{wch:10}];
+  const ws3={},cycles=[...new Set(data.map(x=>x[3]))].sort((a,b)=>a-b);
+  ['周','作業時間(秒)','イレギュラー(秒)','合計(秒)'].forEach((h,c)=>put(ws3,0,c,{t:'s',v:h}));
+  cycles.forEach((c,i)=>{const r=i+1,R=r+1,w=data.filter(x=>x[3]===c&&x[0]!==IRR).reduce((a,x)=>a+x[2],0),qq=data.filter(x=>x[3]===c&&x[0]===IRR).reduce((a,x)=>a+x[2],0);
+    put(ws3,r,0,{t:'n',v:c});
+    put(ws3,r,1,{t:'n',v:w,z:'0.00',f:`SUMPRODUCT((${D}=A${R})*(${A}<>"${IRR}")*${C})`});
+    put(ws3,r,2,{t:'n',v:qq,z:'0.00',f:`SUMPRODUCT((${D}=A${R})*(${A}="${IRR}")*${C})`});
+    put(ws3,r,3,{t:'n',v:w+qq,z:'0.00',f:`B${R}+C${R}`})});
+  ws3['!ref']=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:Math.max(1,cycles.length),c:3}});
+  ws3['!cols']=[{wch:6},{wch:13},{wch:15},{wch:10}];
+  XLSX.utils.book_append_sheet(wb,ws,RN);XLSX.utils.book_append_sheet(wb,ws2,(suffix?'集計':'作業別集計')+suffix);XLSX.utils.book_append_sheet(wb,ws3,'周ごと'+suffix);
+};
+const build=()=>{
+  syncTrackOf(S);const wb=XLSX.utils.book_new(),multi=S.tracks.length>1,used=new Set();
+  for(const t of S.tracks){let sf='';if(multi){sf='_'+sheetSafe(t.name);let k=2;while(used.has(sf))sf='_'+sheetSafe(t.name).slice(0,21)+k++;used.add(sf)}
+    t._sf=sf;withTrack(t,()=>addTrackSheets(wb,sf))}
+  /* 設定：読み込んで続きから記録するための情報（軸の列つき） */
+  const ws4=XLSX.utils.aoa_to_sheet([['項目','値'],['ツール','作業時間観測ツール'],['名前',S.name],['開始位置(動画の秒)',S.start==null?'':r2(S.start)],[],['作業名','何回に1回','何周目','軸','シート']]
+    .concat(...S.tracks.map(t=>t.tasks.map(k=>[k.name,k.every,k.off,t.name,'記録'+t._sf]))));
+  ws4['!cols']=[{wch:20},{wch:18},{wch:8},{wch:12},{wch:16}];
+  S.tracks.forEach(t=>delete t._sf);
+  XLSX.utils.book_append_sheet(wb,ws4,'設定');
+  return XLSX.write(wb,{bookType:'xlsx',type:'array'});
+};
+const safeName=t=>String(t).replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').replace(/\.(xlsx|csv)$/i,'').trim().slice(0,120);
+const num=x=>{if(typeof x==='number')return x;const n=parseFloat(String(x==null?'':x).replace(/[^\d.\-]/g,''));return isNaN(n)?null:n};
+const parseRows=rows=>{
+  const hi=rows.findIndex(r=>r.some(c=>String(c).includes('ラップ')));
+  if(hi<0)throw new Error('「ラップ」の列が見つかりません');
+  const h=rows[hi].map(c=>String(c||''));
+  const col=f=>h.findIndex(f);
+  const cN=col(x=>x.includes('作業')),cL=col(x=>x.includes('ラップ')),cD=col(x=>x.includes('所要')),cC=col(x=>x==='周'||x.includes('サイクル')),cM=col(x=>x.includes('メモ'));
+  if(cN<0||cL<0)throw new Error('「作業名」と「ラップ」の列が必要です');
+  const data=rows.slice(hi+1).map(r=>({n:String(r[cN]==null?'':r[cN]).trim(),l:num(r[cL]),d:cD<0?null:num(r[cD]),c:cC<0?null:num(r[cC]),m:cM<0?'':String(r[cM]==null?'':r[cM]).trim()})).filter(x=>x.n&&x.l!=null);
+  data.sort((a,b)=>a.l-b.l);return data};
+/* 1つの軸を記録から組み立てる */
+const trackFromData=(data,tinfo,st,name)=>{
+  const tasks=tinfo&&tinfo.length?tinfo.map(t=>({id:uid(),name:t.name,every:Math.max(1,t.every|0||1),off:Math.max(1,t.off|0||1)})):inferTasks(data);
+  tasks.forEach(t=>{if(t.off>t.every)t.off=t.every});
+  const tr={id:uid(),name,tasks,recs:[],irr:[],irrOpen:null,cur:{c:1,p:0}};
+  const prevS=S;S={tasks};
+  try{let cur=norm({c:1,p:0});
+    for(const x of data){const t=x.l+st;
+      if(x.n===IRR){const d=x.d!=null&&x.d>0?x.d:0;tr.irr.push({t0:t-d,t1:t,c:x.c||cur.c,memo:x.m});continue}
+      const task=tasks.find(k=>k.name===x.n);const c=x.c||cur.c;
+      const seq=seqOf(c);let p=task?seq.indexOf(task):-1;if(p<0)p=x.c?0:cur.p;
+      tr.recs.push({t,tid:task?task.id:uid(),nm:x.n,c,p,memo:x.m});cur=adv({c,p})}
+    tr.cur=cur}finally{S=prevS}
+  return tr};
+/* parts: [{rows, name, sheet}] */
+const importParts=(parts,info,label)=>{
+  const st=info&&info.start!=null?info.start:0;
+  const ns=newSession(info&&info.name||label);
+  if(sessions.some(x=>x.name===ns.name))ns.name+='（読み込み）';
+  ns.start=st;ns.needAlign=!(info&&info.start!=null);
+  ns.tracks=[];
+  for(const pt of parts){const data=parseRows(pt.rows);if(!data.length&&parts.length===1)throw new Error('記録が1件もありません');
+    const ti=info&&info.tracks?(info.tracks.find(t=>t.sheet===pt.sheet)||info.tracks.find(t=>t.name===pt.name)||(parts.length===1?info.tracks[0]:null)):null;
+    ns.tracks.push(trackFromData(data,ti?ti.tasks:null,st,ti?ti.name:pt.name))}
+  ns.tk=ns.tracks[0].id;fix(ns);return ns};
+const importRows=(rows,info,label)=>importParts([{rows,name:'軸1',sheet:'記録'}],info,label);
+/* 設定がないときは、記録の並びから作業の順番とループ（何回に1回・何周目）を推測する */
+const inferTasks=data=>{
+  const rec=data.filter(x=>x.n!==IRR),byC=new Map();
+  let c=1;for(const x of rec){if(x.c)c=x.c;if(!byC.has(c))byC.set(c,[]);byC.get(c).push(x.n)}
+  const order=[];
+  for(const k of [...byC.keys()].sort((a,b)=>a-b)){const l=byC.get(k);l.forEach((n,i)=>{if(order.includes(n))return;
+    if(i===0){order.unshift(n);return}const j=order.indexOf(l[i-1]);order.splice(j<0?order.length:j+1,0,n)})}
+  const maxC=Math.max(...byC.keys()),last=byC.get(maxC)||[];
+  const lastPos=Math.max(...last.map(n=>order.indexOf(n)));
+  return order.map((n,idx)=>{
+    const known=[];for(let k=1;k<=maxC;k++){const has=(byC.get(k)||[]).includes(n);
+      if(k<maxC||has||idx<lastPos)known.push([k,has])}
+    const first=known.find(z=>z[1]);let every=1,off=1;
+    if(first)for(let N=1;N<=Math.min(20,maxC);N++){const o=((first[0]-1)%N)+1;
+      if(known.every(([k,has])=>has===((k-1)%N===o-1))){every=N;off=o;break}}
+    return{id:uid(),name:n,every,off}})};
+const readInfo=wb=>{const sh=wb.Sheets['設定'];if(!sh)return null;
+  const rows=XLSX.utils.sheet_to_json(sh,{header:1,defval:''});const info={tracks:[]};let inT=false;
+  for(const r of rows){const k=String(r[0]||'');
+    if(inT){if(!k)continue;const tn=String(r[3]||'軸1'),sheet=String(r[4]||'');
+      let t=info.tracks.find(x=>x.name===tn);if(!t){t={name:tn,sheet,tasks:[]};info.tracks.push(t)}
+      t.tasks.push({name:k,every:num(r[1])||1,off:num(r[2])||1});continue}
+    if(k==='名前')info.name=String(r[1]||'');
+    else if(k.startsWith('開始位置'))info.start=num(r[1]);
+    else if(k==='作業名')inT=true}
+  return info};
+const parseText=txt=>{txt=txt.replace(/^﻿/,'');const lines=txt.split(/\r?\n/).filter(l=>l.trim());
+  const sep=lines.some(l=>l.includes('\t'))?'\t':',';
+  return lines.map(l=>{if(sep==='\t')return l.split('\t');const out=[];let cur='',q=false;
+    for(let i=0;i<l.length;i++){const ch=l[i];if(q){if(ch==='"'){if(l[i+1]==='"'){cur+='"';i++}else q=false}else cur+=ch}else if(ch==='"')q=true;else if(ch===','){out.push(cur);cur=''}else cur+=ch}
+    out.push(cur);return out})};
+
+/* ================= 画面 ================= */
+const COLORS=['#0b5d63','#2f6db3','#7a4fb5','#b0477a','#5e7d1f','#9a6a12','#3d8b8b','#6b5b4b','#1f7a4d','#8a3d2e'];
+const colorOf=tid=>{const i=S?S.tasks.findIndex(t=>t.id===tid):-1;return i<0?'#777':COLORS[i%COLORS.length]};
+let toastT;
+const say=(t,snapJ)=>{const e=$('toast');e.textContent='';const sp=document.createElement('span');sp.textContent=t;e.append(sp);
+  if(snapJ){const b=document.createElement('button');b.className='tbtn';b.type='button';b.textContent='元に戻す';const sid=S&&S.id;
+    b.onclick=()=>{if(S&&S.id===sid){restore(snapJ);say('元に戻しました')}};e.append(b);e.classList.add('act')}else e.classList.remove('act');
+  e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on','act'),snapJ?6000:2600)};
+const snap=()=>JSON.stringify({tk:S.tk,recs:S.recs,irr:S.irr,irrOpen:S.irrOpen,cur:S.cur,start:S.start,tasks:S.tasks});
+const restore=j=>{okInfo=null;const o=JSON.parse(j);if(o.tk&&o.tk!==S.tk&&S.tracks.some(t=>t.id===o.tk))switchTrack(o.tk,true);delete o.tk;Object.assign(S,o);
+  sel=null;rep=false;if(em){const it=items();em=null;if(tab==='edit'&&it.length)selectItem(it[it.length-1],true)}persist();render();if($('ovSet').classList.contains('open'))renderTasks()};
+
+/* ---- シート ---- */
+const openOv=id=>$(id).classList.add('open');
+const closeOv=el=>el.classList.remove('open');
+document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o||e.target.closest('[data-close]'))closeOv(o)}));
+$('menuBtn').onclick=()=>openOv('ovMenu');
+$('mLib').onclick=()=>{closeOv($('ovMenu'));renderLib();openOv('ovLib')};
+$('mSet').onclick=()=>{closeOv($('ovMenu'));if(!S)return say('先に動画を選んでください');renderTasks();openOv('ovSet')};
+$('mAxis').onclick=()=>{closeOv($('ovMenu'));$('ttl').click()};
+
+/* ---- タブ ---- */
+let tab='rec';
+const setTab=t=>{if(t===tab)return;if(tab==='cmp')cmpClose();rep=false;tab=t;document.body.className='t-'+t;
+  for(const b of document.querySelectorAll('.tabs button'))b.setAttribute('aria-current',b.dataset.tab===t?'page':'false');
+  $('pRec').hidden=t!=='rec';$('pEdit').hidden=t!=='edit';$('pStats').hidden=t!=='stats';$('pCmp').hidden=t!=='cmp';
+  $('tlbar').hidden=t!=='edit';
+  if(t==='edit'){v.pause();if(!em||!itemValid(em))selectItem(lastItem(),true);else seekBound()}
+  if(t==='cmp'){v.pause();openCmp()}
+  window.scrollTo(0,0);render()};
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.tab)});
+
+/* ---- 動画 ---- */
+let url=null;
+const showVideo=blob=>{if(url)URL.revokeObjectURL(url);url=null;sel=null;rep=false;
+  if(blob){url=URL.createObjectURL(blob);v.src=url;$('vempty').style.display='none';$('vbox').style.minHeight='0';$('tnow').hidden=false}
+  else{v.removeAttribute('src');v.load();$('vempty').style.display='grid';$('vbox').style.minHeight='180px';$('tnow').hidden=true;$('emptyMsg').textContent=S?'この記録の動画を選び直す':'動画を選ぶ'}};
+const storeVideo=async f=>{try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
+  say('動画を保存中…');try{await putV(S.id,f);S.hasVideo=true;persist();say('動画と記録を保存しました')}catch(e){S.hasVideo=false;say('動画は保存できませんでした（容量不足？）。記録は保存されます')}};
+const startNew=async f=>{if(!f)return;flush();okInfo=null;em=null;S=fix(newSession(f.name.replace(/\.[^.]+$/,'')));sessions.push(S);showVideo(f);render();await putS(S);ls.set('timestudy-last',S.id);storeVideo(f)};
+$('file').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(S&&!S.hasVideo){showVideo(f);storeVideo(f);render()}else startNew(f)});
+$('file2').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f){closeOv($('ovMenu'));startNew(f)}});
+$('file3').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;closeOv($('ovLib'));if(!S){startNew(f);return}showVideo(f);storeVideo(f);render()});
+v.addEventListener('loadedmetadata',()=>{if(S&&S.pos&&S.pos<v.duration)v.currentTime=S.pos;renderTL();
+  if(S&&S.needAlign&&S.recs.length)setTimeout(()=>say('作業開始の位置まで動画を進めて、旗→「記録ごとずらす」で合わせてください'),600)});
+v.addEventListener('error',()=>{if(v.getAttribute('src'))say('この動画は再生できません。H.264形式の動画かChromeで試してください')});
+const toggle=()=>{if(!v.src)return;v.paused?v.play().catch(()=>{}):v.pause()};
+$('play').onclick=toggle;
+$('vbox').addEventListener('click',e=>{if(e.target===v)toggle()});
+v.addEventListener('play',()=>{$('play').innerHTML=ico('pause');$('play').setAttribute('aria-label','一時停止')});
+v.addEventListener('pause',()=>{$('play').innerHTML=ico('play');$('play').setAttribute('aria-label','再生');if(S){S.pos=v.currentTime;persistSoon()}});
+let posT=0;v.addEventListener('timeupdate',()=>{if(S&&Date.now()-posT>5000){posT=Date.now();S.pos=v.currentTime;persistSoon()}});
+v.addEventListener('seeked',()=>{if(S&&v.paused){S.pos=v.currentTime;persistSoon()}});
+const saveNow=()=>{if(S&&v.getAttribute('src'))S.pos=v.currentTime;flush()};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});
+window.addEventListener('pagehide',saveNow);
+const STEPS=[{s:1/30,l:'1コマ'},{s:1,l:'1秒'},{s:5,l:'5秒'},{s:10,l:'10秒'}];
+let si=+(ls.get('timestudy-step')||1);if(!(si>=0&&si<4))si=1;
+const showStep=()=>{$('step').textContent=STEPS[si].l;$('back').setAttribute('aria-label',STEPS[si].l+'戻る');$('fwd').setAttribute('aria-label',STEPS[si].l+'進む')};
+$('step').onclick=()=>{si=(si+1)%STEPS.length;ls.set('timestudy-step',si);showStep()};
+const seek=d=>{if(v.src)v.currentTime=Math.min(Math.max(0,v.currentTime+d),v.duration||1e9)};
+const stepBy=dir=>{if(si===0)v.pause();seek(dir*STEPS[si].s)};
+$('back').onclick=()=>stepBy(-1);$('fwd').onclick=()=>stepBy(1);
+$('speed').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;v.playbackRate=v.defaultPlaybackRate=+b.dataset.r;for(const x of $('speed').children)x.setAttribute('aria-pressed',x===b)});
+
+/* ---- 区間のくり返し（修正タブ） ---- */
+let sel=null,rep=false;
+const loopCheck=()=>{if(rep&&sel&&!v.paused&&v.currentTime>=sel.b)v.currentTime=sel.a};
+v.addEventListener('timeupdate',loopCheck);
+
+/* ---- タイムラインの帯 ---- */
+let zoom=+(ls.get('ts2-zoom')||40);if(!(zoom>=5&&zoom<=400))zoom=40;
+const ZS=[5,10,20,40,80,160,320];
+const vdur=()=>v.duration&&isFinite(v.duration)?v.duration:Math.max(10,(S?lastEnd():0)+5);
+let tlEls=[],phEl=null,hdlEls=[];
+const renderTL=()=>{const tin=$('tlin');tlEls=[];hdlEls=[];
+  if(!S){tin.innerHTML='';tin.style.width='100%';return}
+  tin.style.width=Math.max(vdur()*zoom,$('tl').clientWidth)+'px';tin.innerHTML='';
+  const it=items(),frag=document.createDocumentFragment();
+  if(S.start!=null){const m=document.createElement('div');m.className='stm';m.style.left=(S.start*zoom)+'px';frag.append(m)}
+  for(const x of it){const d=document.createElement('div');
+    if(x.k==='r'){d.className='blk';d.style.background=colorOf(x.r.tid);d.textContent=tname(x.r)}else d.className='iblk';
+    d.dataset.key=(x.k==='r'?'r':'i')+(x.k==='r'?x.i:x.j);
+    if(em&&(em.k==='r'?x.r===em.o:x.x===em.o))d.classList.add('sel');
+    frag.append(d);tlEls.push({d,x})}
+  if(tab==='edit'&&em&&itemValid(em)){for(const w of['beg','end']){const h=document.createElement('div');h.className='hdl'+(em.w===w?' on':'');h.dataset.w=w;h.setAttribute('aria-label',w==='beg'?'始まりの境目':'終わりの境目');frag.append(h);hdlEls.push(h)}}
+  phEl=document.createElement('div');phEl.className='ph';frag.append(phEl);
+  tin.append(frag);positionTL()};
+const positionTL=()=>{const it=items(),map=new Map(it.map(x=>[(x.k==='r'?'r'+x.i:'i'+x.j),x]));
+  for(const e of tlEls){const x=map.get(e.d.dataset.key);if(!x)continue;e.d.style.left=(x.beg*zoom)+'px';e.d.style.width=Math.max(2,(x.end-x.beg)*zoom)+'px';
+    if(x.k==='r')e.d.title=`${tname(x.r)} ${x.dur.toFixed(2)}秒`}
+  if(hdlEls.length&&em&&itemValid(em)){const m=itemOf(em);for(const h of hdlEls)h.style.left=((h.dataset.w==='beg'?m.beg:m.end)*zoom)+'px'}};
+const follow=(t,force)=>{const tl=$('tl'),x=t*zoom;if(force||x<tl.scrollLeft+20||x>tl.scrollLeft+tl.clientWidth-20)tl.scrollLeft=Math.max(0,x-tl.clientWidth*0.35)};
+$('zIn').onclick=()=>{const i=ZS.indexOf(zoom);zoom=ZS[Math.min(ZS.length-1,(i<0?3:i)+1)];ls.set('ts2-zoom',zoom);renderTL();follow(v.currentTime,true)};
+$('zOut').onclick=()=>{const i=ZS.indexOf(zoom);zoom=ZS[Math.max(0,(i<0?3:i)-1)];ls.set('ts2-zoom',zoom);renderTL();follow(v.currentTime,true)};
+const tlTime=ev=>{const tl=$('tl'),r=tl.getBoundingClientRect();return Math.max(0,(ev.clientX-r.left+tl.scrollLeft)/zoom)};
+$('tl').addEventListener('click',e=>{if(!S||!v.src||dragging)return;if(e.target.closest('.hdl'))return;
+  const b=e.target.closest('.blk,.iblk');
+  if(b){const e2=tlEls.find(z=>z.d===b);if(!e2)return;
+    if(tab==='edit'){selectItem(e2.x)}else{v.pause();v.currentTime=e2.x.beg}return}
+  v.pause();v.currentTime=Math.min(tlTime(e),vdur())});
+/* 端のドラッグ：境目と動画が一緒に動く */
+let dragging=false,dragRaf=0,dragT=null;
+$('tl').addEventListener('pointerdown',e=>{const h=e.target.closest('.hdl');if(!h||!em)return;e.preventDefault();
+  dragging=true;h.setPointerCapture(e.pointerId);v.pause();if(em.w!==h.dataset.w){em.w=h.dataset.w;for(const x of hdlEls)x.classList.toggle('on',x===h);renderEdit()}
+  const mv=ev=>{dragT=tlTime(ev);if(!dragRaf)dragRaf=requestAnimationFrame(()=>{dragRaf=0;if(dragT!=null)emSet(dragT,true)})};
+  const up=()=>{h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);
+    setTimeout(()=>{dragging=false},50);dragT=null;persist();render()};
+  h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up)});
+
+/* ---- 毎フレーム ---- */
+const tick=()=>{const t=v.currentTime||0,st=S&&S.start!=null;$('tRelW').hidden=!st;if(st)$('tRel').textContent=fmt(t-S.start);$('tAbs').textContent=(st?'動画 ':'')+fmt(t);
+  if(phEl)phEl.style.left=(t*zoom)+'px';
+  if(!v.paused&&!dragging&&tab!=='cmp')follow(t);
+  loopCheck();
+  if(S&&S.irrOpen)$('irrLbl').textContent='終了 '+Math.max(0,t-S.irrOpen.t0).toFixed(1);
+  requestAnimationFrame(tick)};
+requestAnimationFrame(tick);
+
+/* ---- 記録 ---- */
+const ready=()=>{if(!S||!v.src){say('先に動画を選んでください');return false}if(v.readyState<1){say('動画を読み込み中です');return false}return true};
+let okInfo=null,okT,lastTap=0;
+const lapOk=txt=>{okInfo=txt;clearTimeout(okT);const b=$('lap');b.classList.remove('ok','ng');void b.offsetWidth;b.classList.add('ok');renderRec();
+  okT=setTimeout(()=>{okInfo=null;b.classList.remove('ok');renderRec()},1200);try{navigator.vibrate&&navigator.vibrate(15)}catch(e){}};
+const lapNg=msg=>{const b=$('lap');b.classList.remove('ok','ng');void b.offsetWidth;b.classList.add('ng');setTimeout(()=>b.classList.remove('ng'),400);say(msg);try{navigator.vibrate&&navigator.vibrate([30,40,30])}catch(e){}};
+const lap=()=>{const now=performance.now();if(now-lastTap<150)return;lastTap=now;
+  if(!S||!v.src){lapNg('先に動画を選んでください');return}
+  if(v.readyState<1){lapNg('動画を読み込み中です');return}
+  if(!S.tasks.length){lapNg('作業を設定してください');return}
+  const t=v.currentTime;
+  if(S.start==null){S.start=t;S.cur=norm({c:1,p:0});persist();render();lapOk('開始 '+fmt(t));return}
+  const lr=S.recs[S.recs.length-1];
+  if((lr&&t<=lr.t)||(S.irr.length&&t<S.irr[S.irr.length-1].t1)){lapNg('最後の記録より前です。直すときは「修正」タブで');return}
+  if(S.irrOpen&&t<=S.irrOpen.t0){lapNg('イレギュラーの始めより前です');return}
+  const cur=norm(S.cur),task=seqOf(cur.c)[cur.p];if(!task){lapNg('この周に作業がありません');return}
+  let closed=null;if(S.irrOpen){closed={t0:S.irrOpen.t0,t1:t,c:S.irrOpen.c,memo:''};S.irr.push(closed);S.irrOpen=null}
+  S.recs.push({t,tid:task.id,nm:task.name,c:cur.c,p:cur.p,memo:''});S.cur=adv(cur);persist();render();
+  const me=items().find(x=>x.k==='r'&&x.r===S.recs[S.recs.length-1]);lapOk((task.name||'（無名）')+' '+(me?me.dur.toFixed(2):''));
+  if(closed)showMemoBar(closed)};
+$('lap').addEventListener('click',lap);
+let memoTarget=null,mbT;
+const recentMemos=()=>{const s=new Set();if(S){for(const x of [...S.irr].reverse())if(x.memo)s.add(x.memo);for(const r of [...S.recs].reverse())if(r.memo)s.add(r.memo)}return[...s].slice(0,6)};
+const hideMemoBar=()=>{$('memoBar').hidden=true;clearTimeout(mbT)};
+const showMemoBar=x=>{memoTarget=x;const list=[...new Set(recentMemos().concat(PRESETS))].slice(0,8);
+  $('mbChips').innerHTML=list.map(m=>`<button type="button" data-m="${esc(m)}">${esc(m)}</button>`).join('');$('memoBar').hidden=false;$('mbChips').scrollLeft=0;clearTimeout(mbT);mbT=setTimeout(hideMemoBar,12000)};
+$('mbChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!memoTarget)return;memoTarget.memo=b.dataset.m;persist();render();hideMemoBar();say('メモ：'+b.dataset.m)});
+$('mbX').onclick=hideMemoBar;
+$('mbEdit').onclick=()=>{if(!memoTarget)return;v.pause();hideMemoBar();$('mDur').textContent=(memoTarget.t1-memoTarget.t0).toFixed(2)+'秒';$('mMemo').value=memoTarget.memo||'';openOv('ovMemo');setTimeout(()=>$('mMemo').focus(),50)};
+$('mSave').onclick=()=>{if(memoTarget){memoTarget.memo=$('mMemo').value.trim();persist();render()}closeOv($('ovMemo'))};
+$('mMemo').addEventListener('keydown',e=>{if(e.key==='Enter')$('mSave').click()});
+const irrToggle=()=>{if(!ready())return;if(S.start==null){say('先に「開始」を押してください');return}
+  const t=v.currentTime;
+  if(!S.irrOpen){if(t<lastEnd()){say('最後の記録より前です');return}S.irrOpen={t0:t,c:norm(S.cur).c};persist();render();say('イレギュラー開始。終わったらもう一度押す');return}
+  if(t<=S.irrOpen.t0){say('始めより後の位置で押してください');return}
+  const x={t0:S.irrOpen.t0,t1:t,c:S.irrOpen.c,memo:''};S.irr.push(x);S.irrOpen=null;persist();render();say('イレギュラー '+(t-x.t0).toFixed(2)+'秒');showMemoBar(x)};
+$('irrBtn').onclick=irrToggle;
+$('undo').onclick=()=>{if(!S)return;okInfo=null;const j=snap();let m='';
+  if(S.irrOpen){S.irrOpen=null;m='イレギュラー開始を取り消しました'}
+  else{sortAll();const lr=S.recs[S.recs.length-1],li=S.irr[S.irr.length-1];
+    if(li&&lr&&li.t1===lr.t){S.recs.pop();S.irr.pop();S.cur={c:lr.c,p:lr.p};S.irrOpen={t0:li.t0,c:li.c};m='取り消し：'+tname(lr)+'（イレギュラーは継続中）'}
+    else if(li&&(!lr||li.t1>lr.t)){S.irr.pop();m='イレギュラーを取り消しました'}
+    else if(lr){S.recs.pop();S.cur={c:lr.c,p:lr.p};m='取り消し：'+tname(lr)}
+    else if(S.start!=null){S.start=null;m='開始を取り消しました'}else return}
+  hideMemoBar();if(em&&!itemValid(em))em=null;persist();render();say(m,j)};
+
+/* ---- 開始位置・次の作業 ---- */
+$('startBtn').onclick=()=>{if(!S)return say('先に動画を選んでください');$('startBig').textContent=S.start!=null?'動画の '+fmt(S.start):'未設定';const al=!!(S.needAlign&&S.recs.length);$('startShift').classList.toggle('pri',al);$('startNow').classList.toggle('pri',!al);openOv('ovStart')};
+const setStart=t=>{S.start=t;if(!S.recs.length)S.cur=norm({c:1,p:0});persist();render();closeOv($('ovStart'));say('開始 '+fmt(t)+'（ラップを再計算）')};
+$('startNow').onclick=()=>{if(!ready())return;setStart(v.currentTime)};
+$('startZero').onclick=()=>{if(!S)return;setStart(0)};
+$('startGo').onclick=()=>{if(S&&S.start!=null&&v.src){v.pause();v.currentTime=S.start;closeOv($('ovStart'))}};
+$('startShift').onclick=()=>{if(!ready())return;const t=v.currentTime,d=t-(S.start||0);
+  for(const tr of S.tracks){const isA=tr.id===S.tk,R=isA?S.recs:tr.recs,I=isA?S.irr:tr.irr,O=isA?S.irrOpen:tr.irrOpen;for(const r of R)r.t+=d;for(const x of I){x.t0+=d;x.t1+=d}if(O)O.t0+=d}
+  S.start=t;S.needAlign=false;persist();render();closeOv($('ovStart'));say('開始 '+fmt(t)+'（記録も一緒にずらしました）')};
+let nc=1;
+const renderNext=()=>{const cur=norm(S.cur);$('nCyc').textContent=nc+'周目';const seq=seqOf(nc);
+  $('nextList').innerHTML=seq.length?seq.map((t,i)=>`<button data-p="${i}" aria-current="${nc===cur.c&&i===cur.p}"><span class="sw" style="width:12px;height:12px;border-radius:3px;background:${colorOf(t.id)}"></span>${esc(t.name||'（無名）')}</button>`).join(''):'<p class="none">この周に作業はありません</p>'};
+$('nextBtn').onclick=()=>{if(!S)return say('先に動画を選んでください');nc=norm(S.cur).c;renderNext();openOv('ovNext')};
+$('nPrev').onclick=()=>{nc=Math.max(1,nc-1);renderNext()};$('nNext').onclick=()=>{nc++;renderNext()};
+$('nextList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;okInfo=null;S.cur={c:nc,p:+b.dataset.p};persist();render();closeOv($('ovNext'))});
+
+/* ---- 修正：選んだ記録の境目を動かす ---- */
+let em=null;
+const itemValid=m=>m&&(m.k==='r'?S.recs.includes(m.o):S.irr.includes(m.o));
+const itemOf=m=>items().find(x=>m.k==='r'?x.r===m.o:x.x===m.o);
+const lastItem=()=>{const it=items();return it[it.length-1]||null};
+const selectItem=(x,noSeek)=>{if(!x){em=null;render();return}const w=em?em.w:'end';
+  em={k:x.k,o:x.k==='r'?x.r:x.x,w,snap:snap()};sel={a:x.beg,b:x.end};rep=false;if(!noSeek)seekBound();else if(v.src&&v.readyState>=1){v.pause();v.currentTime=emBound().t}
+  render();follow(emBound().t,true);const li=document.querySelector('#list li.on');if(li)li.scrollIntoView({block:'nearest'})};
+const seekBound=()=>{if(!em||!v.src)return;v.pause();v.currentTime=emBound().t};
+const emBound=()=>{const o=em.o,st=st0();
+  if(em.k==='i')return em.w==='beg'?{t:o.t0,lo:-Infinity,hi:o.t1}:{t:o.t1,lo:o.t0,hi:Infinity};
+  const i=S.recs.indexOf(o),prev=i>0?S.recs[i-1]:null,next=S.recs[i+1];
+  if(em.w==='end')return{t:o.t,lo:prev?prev.t:st,hi:next?next.t:Infinity};
+  return{t:prev?prev.t:st,lo:i>1?S.recs[i-2].t:(prev?st:-Infinity),hi:o.t}};
+const emSet=(t,live)=>{if(!em)return;const o=em.o,b=emBound(),eps=0.01;
+  if(t<=b.lo+eps||t>=b.hi-eps){if(!live)say(t<=b.lo+eps?'前の境目より前にはできません':'次の境目より後にはできません');t=Math.min(Math.max(t,b.lo+eps),b.hi-eps)}
+  t=Math.max(0,Math.min(t,v.duration||Infinity));
+  if(em.k==='i'){if(em.w==='beg')o.t0=t;else o.t1=t}
+  else if(em.w==='end')o.t=t;else{const i=S.recs.indexOf(o);if(i>0)S.recs[i-1].t=t;else S.start=t}
+  v.currentTime=t;const m=itemOf(em);if(m)sel={a:m.beg,b:m.end};
+  if(live){positionTL();renderEdit()}else{persist();render()}};
+$('edBox').querySelector('.which').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!em)return;em.w=b.dataset.w;seekBound();render()});
+$('edBox').querySelector('.nudge').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!em)return;v.pause();emSet(emBound().t+ +b.dataset.n)});
+$('edNow').onclick=()=>{if(!em)return;v.pause();emSet(v.currentTime)};
+$('edRep').onclick=()=>{if(!em||!v.src)return;const m=itemOf(em);if(!m)return;sel={a:m.beg,b:m.end};rep=!rep;if(rep){v.currentTime=m.beg;v.play().catch(()=>{})}else v.pause();renderEdit()};
+const stepSel=d=>{if(!em)return;const it=items(),i=it.findIndex(x=>em.k==='r'?x.r===em.o:x.x===em.o);const n=it[i+d];if(n)selectItem(n)};
+$('edPrev').onclick=()=>stepSel(-1);$('edNext').onclick=()=>stepSel(1);
+$('edTask').addEventListener('change',e=>{if(!em||em.k!=='r')return;const t=S.tasks.find(x=>x.id===e.target.value);if(t){em.o.tid=t.id;em.o.nm=t.name;persist();render()}});
+$('edMemo').addEventListener('change',e=>{if(!em)return;em.o.memo=e.target.value.trim();persist();render()});
+$('edRevert').onclick=()=>{if(!em)return;const k=em.k,o=em.o,idx=k==='r'?S.recs.indexOf(o):S.irr.indexOf(o),j=em.snap;restore(j);
+  const arr=k==='r'?S.recs:S.irr,x=items().find(z=>(k==='r'?z.r:z.x)===arr[idx]);if(x)selectItem(x);say('この記録の変更を戻しました')};
+$('edDel').onclick=()=>{if(!em)return;const j=snap(),it=items(),i=it.findIndex(x=>em.k==='r'?x.r===em.o:x.x===em.o),o=em.o;
+  if(em.k==='i')S.irr.splice(S.irr.indexOf(o),1);else{const wasLast=o===S.recs[S.recs.length-1];S.recs.splice(S.recs.indexOf(o),1);if(wasLast)S.cur={c:o.c,p:o.p}}
+  em=null;persist();const it2=items();if(it2.length)selectItem(it2[Math.min(i,it2.length-1)],true);else render();say('削除しました',j)};
+$('list').addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;const x=items()[+li.dataset.n];if(x){selectItem(x);if(matchMedia('(max-width:959px) and (orientation:portrait)').matches)window.scrollTo({top:0,behavior:'smooth'})}});
+
+/* ---- 表示 ---- */
+const trkName=()=>{const t=S.tracks.find(x=>x.id===S.tk);return t?t.name:''};
+const renderTop=()=>{$('sessTxt').textContent=S?S.name:'作業時間観測';const multi=S&&S.tracks.length>1;$('axTxt').hidden=!multi;if(multi)$('axTxt').textContent=trkName()};
+const renderRec=()=>{const started=S&&S.start!=null,cur=S?norm(S.cur):{c:1,p:0},seq=seqOf(cur.c),task=seq[cur.p];
+  $('lap').classList.toggle('start',!started);
+  if(okInfo){$('lapTag').innerHTML=ico('check')+'<span></span>';$('lapTag').lastChild.textContent=okInfo}
+  else if(started)$('lapTag').textContent=(S.tracks.length>1?trkName()+'・':'')+`${cur.c}周目・${cur.p+1}/${seq.length}`;else $('lapTag').innerHTML=ico('flag');
+  if(started){$('lapMain').textContent=task?(task.name||'（無名）'):'作業なし';$('lapHint').textContent=task?'が終わったら押す':''}
+  else{$('lapMain').textContent='開始';$('lapHint').textContent='作業が始まる瞬間に押す'}
+  $('startLbl').textContent=started?fmt(S.start):'未設定';$('nextLbl').textContent=S?`${cur.c}周目 ${cur.p+1}/${seq.length}`:'—';
+  const open=!!(S&&S.irrOpen);$('irrBtn').classList.toggle('on',open);$('irrBtn').setAttribute('aria-pressed',open);if(!open)$('irrLbl').textContent=IRR;$('irrBtn').disabled=!started;
+  const it=items().slice(-5).reverse();
+  $('recent').innerHTML=it.length?it.map(x=>x.k==='r'?`<li><span class="sw" style="background:${colorOf(x.r.tid)}"></span><span class="nm">${esc(tname(x.r))}<small style="color:var(--sub)"> ${x.c}周</small></span><span class="d num">${x.dur.toFixed(2)}</span></li>`
+    :`<li style="color:var(--irr)"><svg class="i" style="width:14px;height:14px"><use href="#i-alert"/></svg><span class="nm">${IRR}${x.x.memo?'・'+esc(x.x.memo):''}</span><span class="d num">${x.dur.toFixed(2)}</span></li>`).join(''):`<li class="none" style="display:block">${started?'作業が終わるたびに記録ボタン':'動画を選んで「開始」'}</li>`};
+const renderEdit=()=>{if(tab!=='edit')return;const it=items();$('edBox').hidden=!em;$('edNone').hidden=!!it.length;
+  if(em&&itemValid(em)){const m=itemOf(em),st=st0(),b=emBound();
+    $('edTitle').textContent=em.k==='i'?`${IRR}（${m.c}周）`:`#${m.i+1} ${tname(em.o)}（${m.c}周）`;
+    for(const x of $('edBox').querySelectorAll('.which button'))x.setAttribute('aria-pressed',x.dataset.w===em.w);
+    let h=`<span>${em.w==='beg'?'始まり':'終わり'} <b class="c">${fmt(b.t-st)}</b></span><span>所要 <b class="c">${m.dur.toFixed(2)}</b>秒</span>`;
+    if(em.k==='r'){const pv=it.find(x=>x.k==='r'&&x.i===m.i-1),nx=it.find(x=>x.k==='r'&&x.i===m.i+1);
+      if(em.w==='beg')h+=pv?`<span>前の作業 <b>${pv.dur.toFixed(2)}</b>秒</span>`:'<span>（開始位置も動きます）</span>';if(em.w==='end'&&nx)h+=`<span>次の作業 <b>${nx.dur.toFixed(2)}</b>秒</span>`}
+    $('edInfo').innerHTML=h;
+    $('edTask').hidden=em.k!=='r';
+    if(em.k==='r'&&document.activeElement!==$('edTask')){$('edTask').innerHTML=S.tasks.map(t=>`<option value="${esc(t.id)}">${esc(t.name||'（無名）')}</option>`).join('')+(S.tasks.some(t=>t.id===em.o.tid)?'':`<option value="${esc(em.o.tid)}">${esc(em.o.nm)}（削除済み）</option>`);$('edTask').value=em.o.tid}
+    if(document.activeElement!==$('edMemo'))$('edMemo').value=em.o.memo||'';
+    $('edRevert').disabled=em.snap===snap();$('edRep').setAttribute('aria-pressed',rep);$('edRep').classList.toggle('pri',rep)}
+  else $('edBox').hidden=true;
+  $('list').innerHTML=it.map((x,n)=>{const on=em&&(em.k==='r'?x.r===em.o:x.x===em.o);
+    return x.k==='r'?`<li data-n="${n}" class="${on?'on':''}"><span class="n num">${x.i+1}</span><span class="nm"><span class="sw" style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${colorOf(x.r.tid)};margin-right:6px"></span>${esc(tname(x.r))}<small>${x.c}周${x.r.memo?'・'+esc(x.r.memo):''}</small></span><span class="lp num">${fmt(x.lap)}</span><span class="d num">${x.ov>0?'⚠':''}${x.dur.toFixed(2)}</span></li>`
+      :`<li data-n="${n}" class="irr ${on?'on':''}"><span class="n" style="color:var(--irr)">${ico('alert')}</span><span class="nm" style="color:var(--irr)">${IRR}<small>${x.c}周${x.x.memo?'・'+esc(x.x.memo):''}</small></span><span class="lp num">${fmt(x.lap)}</span><span class="d num">${x.dur.toFixed(2)}</span></li>`}).join('')};
+const statOf=d=>({n:d.length,avg:d.reduce((a,b)=>a+b,0)/(d.length||1),max:Math.max(...d),min:Math.min(...d),sum:d.reduce((a,b)=>a+b,0)});
+const renderStats=()=>{if(tab!=='stats')return;const box=$('statsBox');if(!S||!items().length){box.innerHTML='<p class="none">まだ記録がありません</p>';return}
+  const it=items(),groups=[];
+  for(const t of S.tasks){const xs=it.filter(x=>x.k==='r'&&x.r.tid===t.id);if(xs.length)groups.push({name:t.name||'（無名）',color:colorOf(t.id),xs})}
+  const other=it.filter(x=>x.k==='r'&&!S.tasks.some(t=>t.id===x.r.tid));if(other.length)groups.push({name:'（削除した作業）',color:'#777',xs:other});
+  const irr=it.filter(x=>x.k==='i');if(irr.length)groups.push({name:IRR,color:'var(--irr)',xs:irr,irr:true});
+  box.innerHTML=groups.map((g,gi)=>{const d=g.xs.map(x=>x.dur),s=statOf(d),span=(s.max-s.min)||Math.max(0.2,s.max*0.2),lo=Math.max(0,s.min-span*0.15),hi=s.max+span*0.15,pos=x=>((x-lo)/((hi-lo)||1))*92+4;
+    return `<div class="card"><div class="hd"><span class="sw" style="background:${g.color}"></span><b>${esc(g.name)}</b><span class="num" style="color:var(--sub);font-size:13px">${s.n}回${g.irr?'・合計 '+s.sum.toFixed(2)+'秒':''}</span></div>
+     <div class="stats"><div><span>平均</span><strong class="num">${s.avg.toFixed(2)}</strong></div><div><span>最大</span><strong class="num">${s.max.toFixed(2)}</strong></div><div><span>最小</span><strong class="num">${s.min.toFixed(2)}</strong></div></div>
+     <div class="dots"><span class="avg" style="left:${pos(s.avg)}%"></span>${g.xs.map((x,k)=>`<button data-g="${gi}" data-k="${k}" style="left:${pos(x.dur)}%;background:${g.color}" title="${x.c}周 ${x.dur.toFixed(2)}秒" aria-label="${x.c}周 ${x.dur.toFixed(2)}秒を開く"></button>`).join('')}</div>
+     <div class="dscale num"><span>${lo.toFixed(2)}秒</span><span>点＝各回（タップで修正へ）・点線＝平均</span><span>${hi.toFixed(2)}秒</span></div></div>`}).join('');
+  /* 周ごとの合計 */
+  const cyc=[...new Set(it.map(x=>x.c))].sort((a,b)=>a-b),cs=cyc.map(c=>({c,w:it.filter(x=>x.c===c&&x.k==='r').reduce((a,x)=>a+x.dur,0),q:it.filter(x=>x.c===c&&x.k==='i').reduce((a,x)=>a+x.dur,0)})),cm=Math.max(...cs.map(z=>z.w+z.q))||1;
+  box.insertAdjacentHTML('beforeend',`<div class="card"><div class="hd"><b>周ごとの合計</b><span style="color:var(--sub);font-size:12px">濃い＝作業・橙＝イレギュラー</span></div>${cs.map(z=>`<div style="display:grid;grid-template-columns:3em minmax(0,1fr) 4.2em;gap:6px;align-items:center;margin-top:6px;font-size:13px"><span class="num">${z.c}周</span><span style="display:flex;height:14px;background:var(--card);border-radius:4px;overflow:hidden"><span style="width:${z.w/cm*100}%;background:var(--ac)"></span><span style="width:${z.q/cm*100}%;background:var(--irr)"></span></span><span class="num" style="text-align:right">${(z.w+z.q).toFixed(2)}</span></div>`).join('')}</div>`);
+  box._groups=groups};
+$('statsBox').addEventListener('click',e=>{const b=e.target.closest('.dots button');if(!b)return;const g=$('statsBox')._groups[+b.dataset.g],x=g.xs[+b.dataset.k];setTab('edit');selectItem(x)});
+const render=()=>{renderTop();renderRec();renderTL();renderEdit();renderStats();$('csv').value=S?exportRows().map(r=>r.join('\t')).join('\n'):''};
+
+/* ---- キーボード ---- */
+document.addEventListener('keydown',e=>{const open=document.querySelector('.ov.open');if(open){if(e.key==='Escape')closeOv(open);return}
+  if(e.target.closest('input,textarea,select'))return;const k=e.key;
+  if(tab==='cmp'){if(k===' '){e.preventDefault();$('cmpPlay').click()}return}
+  if(tab==='edit'){if(k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();if(em){v.pause();emSet(emBound().t+(k==='ArrowLeft'?-1:1)*(e.shiftKey?0.1:1/30))}}
+    else if(k==='['||k==='ArrowUp'){e.preventDefault();stepSel(-1)}else if(k===']'||k==='ArrowDown'){e.preventDefault();stepSel(1)}
+    else if(k===' '||k==='k'||k==='K'){e.preventDefault();toggle()}return}
+  if(k===' '||k==='Enter'){e.preventDefault();lap()}else if(k==='k'||k==='K')toggle();
+  else if(k==='ArrowLeft'){e.preventDefault();stepBy(-1)}else if(k==='ArrowRight'){e.preventDefault();stepBy(1)}
+  else if(k===','){v.pause();seek(-1/30)}else if(k==='.'){v.pause();seek(1/30)}
+  else if(k==='z'||k==='Z')$('undo').click();else if(k==='i'||k==='I')irrToggle()});
+
+/* ---- 作業とループ ---- */
+const MAXN=20;
+const renderPreview=()=>{if(!S||!S.tasks.length){$('preview').innerHTML='';return}
+  const L=lcmAll(),cols=Math.min(L,24),curCol=((norm(S.cur).c-1)%L)+1;
+  const head='<tr><th></th>'+Array.from({length:cols},(_,i)=>`<th class="num" style="${i+1===curCol?'color:var(--ac)':''}">${i+1}</th>`).join('')+'</tr>';
+  const body=S.tasks.map(t=>`<tr><td>${esc(t.name||'（無名）')}</td>`+Array.from({length:cols},(_,i)=>`<td>${i%t.every===(t.off-1)%t.every?`<span class="dot" style="background:${colorOf(t.id)}"></span>`:''}</td>`).join('')+'</tr>').join('');
+  $('preview').innerHTML=`<div class="pvw"><table class="pv">${head}${body}</table></div><p class="cap">${L===1?'毎周同じ順番です':L<=24?`${L}周で1巡し、そのあとはくり返し`:`全部で${L}周で1巡（最初の24周を表示）`}</p>`};
+const renderTasks=()=>{if(!S){$('tasks').innerHTML='';return}
+  $('tasks').innerHTML=S.tasks.map((t,i)=>{const offs=t.every<=1?'':t.every<=8?`<span class="pills"><span>何周目</span>${Array.from({length:t.every},(_,k)=>`<button data-of="${i}" data-v="${k+1}" aria-pressed="${k+1===t.off}">${k+1}</button>`).join('')}</span>`:`<span class="pills"><span>何周目</span><input type="number" min="1" max="${t.every}" value="${t.off}" data-offn="${i}"></span>`;
+    return `<div class="task"><div class="tp"><span class="sw" style="background:${colorOf(t.id)}"></span><input type="text" data-i="${i}" value="${esc(t.name)}" aria-label="作業${i+1}の名前"><button class="ic ghost" data-up="${i}" aria-label="上へ" ${i?'':'disabled'}>${ico('up')}</button><button class="ic ghost" data-del="${i}" aria-label="削除">${ico('trash')}</button></div>
+     <div class="rule">${ico('loop')}<span class="stepper"><button data-dec="${i}" aria-label="減らす" ${t.every<=1?'disabled':''}>${ico('minus')}</button><b>${t.every===1?'毎回':t.every+'回に1回'}</b><button data-inc="${i}" aria-label="増やす" ${t.every>=MAXN?'disabled':''}>${ico('plus')}</button></span>${offs}</div></div>`}).join('');
+  renderPreview();renderTpl()};
+const afterRule=()=>{S.cur=norm(S.cur);persist();render();renderTasks()};
+$('tasks').addEventListener('input',e=>{const i=e.target.dataset.i;if(i==null)return;S.tasks[+i].name=e.target.value;persist();renderRec();renderTL();renderPreview()});
+$('tasks').addEventListener('change',e=>{const i=e.target.dataset.offn;if(i==null)return;const t=S.tasks[+i];t.off=Math.min(Math.max(1,parseInt(e.target.value,10)||1),t.every);afterRule()});
+$('tasks').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.up){const i=+d.up;[S.tasks[i-1],S.tasks[i]]=[S.tasks[i],S.tasks[i-1]]}
+  else if(d.del){const j=snap(),nm=S.tasks[+d.del].name;S.tasks.splice(+d.del,1);afterRule();say('「'+nm+'」を削除しました',j);return}
+  else if(d.dec){const t=S.tasks[+d.dec];t.every=Math.max(1,t.every-1);if(t.off>t.every)t.off=t.every}
+  else if(d.inc){const t=S.tasks[+d.inc];t.every=Math.min(MAXN,t.every+1)}else if(d.of){S.tasks[+d.of].off=+d.v}else return;afterRule()});
+$('addTask').onclick=()=>{if(!S)return;S.tasks.push({id:uid(),name:'作業'+(S.tasks.length+1),every:1,off:1});afterRule();const ins=$('tasks').querySelectorAll('input[type=text]');const l=ins[ins.length-1];if(l){l.focus();l.select()}};
+const renderTpl=()=>{$('tplSel').innerHTML=templates.length?templates.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}（${t.tasks.length}個）</option>`).join(''):'<option value="">保存したテンプレートはありません</option>';$('tplLoad').disabled=$('tplDel').disabled=!templates.length};
+$('tplSave').onclick=async()=>{if(!S||!S.tasks.length)return say('作業がありません');const name=$('tplName').value.trim()||S.tasks.map(t=>t.name).slice(0,2).join('・')+'…';
+  const ex=templates.find(t=>t.name===name),t={id:ex?ex.id:uid(),name,tasks:S.tasks.map(x=>({name:x.name,every:x.every,off:x.off}))};if(ex)Object.assign(ex,t);else templates.push(t);$('tplName').value='';renderTpl();await putT(t);say('テンプレート「'+name+'」を保存しました')};
+$('tplLoad').onclick=()=>{const t=templates.find(x=>x.id===$('tplSel').value);if(!t||!S)return;S.tasks=t.tasks.map(x=>({id:uid(),...x}));S.cur=norm({c:norm(S.cur).c,p:0});afterRule();say('「'+t.name+'」を読み込みました')};
+let tplArm=false;$('tplDel').onclick=async()=>{const id=$('tplSel').value;if(!id)return;if(!tplArm){tplArm=true;$('tplDel').classList.add('arm');setTimeout(()=>{tplArm=false;$('tplDel').classList.remove('arm')},3000);return say('もう一度押すと削除')}
+  tplArm=false;$('tplDel').classList.remove('arm');templates=templates.filter(x=>x.id!==id);await delTpl(id);renderTpl();say('削除しました')};
+
+/* ---- 記録の軸 ---- */
+const switchTrack=(id,quiet)=>{if(!S||id===S.tk)return;syncTrackOf(S);const t=S.tracks.find(x=>x.id===id);if(!t)return;
+  S.tk=id;for(const f of TF)S[f]=t[f];sel=null;rep=false;okInfo=null;em=null;hideMemoBar();persist();if(tab==='edit'&&items().length)selectItem(lastItem(),true);render();if(!quiet)say('軸「'+t.name+'」に切り替えました')};
+let axArm=null,axT;
+const renderAx=()=>{syncTrackOf(S);$('axList').innerHTML=S.tracks.map(t=>`<li class="${t.id===S.tk?'on':''}"><button class="ln" data-sw="${esc(t.id)}"><span>${esc(t.name)}<small>${t.recs.length}件・作業${t.tasks.length}個</small></span></button><button class="ic" data-rn="${esc(t.id)}" aria-label="名前変更">${ico('edit')}</button>${S.tracks.length>1?`<button class="${axArm===t.id?'arm':'ic'}" data-rm="${esc(t.id)}" aria-label="削除">${ico('trash')}${axArm===t.id?'削除':''}</button>`:''}</li>`).join('')};
+$('ttl').onclick=()=>{if(!S)return say('先に動画を選んでください');renderAx();openOv('ovAxis')};
+$('axAdd').onclick=()=>{if(!S)return;syncTrackOf(S);const name=$('axName').value.trim()||('軸'+(S.tracks.length+1));
+  const t={id:uid(),name,tasks:S.tasks.map(k=>({...k,id:uid()})),recs:[],irr:[],irrOpen:null,cur:{c:1,p:0}};S.tracks.push(t);$('axName').value='';switchTrack(t.id,true);renderAx();say('軸「'+name+'」を追加しました。作業はメニューの「作業とループの設定」で変えられます')};
+$('axName').addEventListener('keydown',e=>{if(e.key==='Enter')$('axAdd').click()});
+$('axList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.sw){switchTrack(d.sw);closeOv($('ovAxis'))}
+  else if(d.rn){const t=S.tracks.find(x=>x.id===d.rn),li=b.closest('li');li.querySelector('.ln').outerHTML=`<input type="text" value="${esc(t.name)}" style="flex:1">`;const inp=li.querySelector('input');inp.focus();inp.select();
+    const done=()=>{t.name=inp.value.trim()||t.name;persist();renderAx();renderTop();renderRec()};inp.addEventListener('blur',done);inp.addEventListener('keydown',k=>{if(k.key==='Enter')inp.blur()})}
+  else if(d.rm){if(axArm!==d.rm){axArm=d.rm;renderAx();clearTimeout(axT);axT=setTimeout(()=>{axArm=null;renderAx()},3000);return}
+    clearTimeout(axT);axArm=null;const i=S.tracks.findIndex(x=>x.id===d.rm),nm=S.tracks[i].name;if(d.rm===S.tk)switchTrack(S.tracks[i===0?1:0].id,true);
+    S.tracks.splice(S.tracks.findIndex(x=>x.id===d.rm),1);persist();render();renderAx();say('軸「'+nm+'」を削除しました')}});
+
+/* ---- 保存一覧 ---- */
+let libArm=null,libT;
+const renderLib=()=>{const list=[...sessions].sort((a,b)=>b.created-a.created);
+  $('lib').innerHTML=list.length?list.map(s=>`<li class="${S&&s.id===S.id?'on':''}"><button class="ln" data-open="${esc(s.id)}">${ico(s.hasVideo?'film':'set')}<span>${esc(s.name)}<small>${new Date(s.created).toLocaleDateString('ja-JP')}・${totalRecs(s)}件${s.tracks&&s.tracks.length>1?'・軸'+s.tracks.length:''}${s.hasVideo?'':'・動画なし'}</small></span></button><button class="ic" data-ren="${esc(s.id)}" aria-label="名前変更">${ico('edit')}</button><button class="${libArm===s.id?'arm':'ic'}" data-rm="${esc(s.id)}" aria-label="削除">${ico('trash')}${libArm===s.id?'削除':''}</button></li>`).join(''):'<li class="none" style="display:block">まだありません</li>'};
+const openSession=async s=>{flush();okInfo=null;em=null;S=fix(s);S.cur=norm(S.cur||{c:1,p:0});render();showVideo(s.hasVideo?await getV(s.id):null);render();ls.set('timestudy-last',s.id)};
+$('lib').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.open){const s=sessions.find(x=>x.id===d.open);if(s&&s!==S){v.pause();await openSession(s)}closeOv($('ovLib'))}
+  else if(d.ren){const s=sessions.find(x=>x.id===d.ren),li=b.closest('li');li.querySelector('.ln').outerHTML=`<input type="text" value="${esc(s.name)}" style="flex:1">`;const inp=li.querySelector('input');inp.focus();inp.select();
+    const done=()=>{s.name=inp.value.trim()||s.name;s.updated=Date.now();putS(s);renderLib();if(S===s)renderTop()};inp.addEventListener('blur',done);inp.addEventListener('keydown',k=>{if(k.key==='Enter')inp.blur()})}
+  else if(d.rm){if(libArm!==d.rm){libArm=d.rm;renderLib();clearTimeout(libT);libT=setTimeout(()=>{libArm=null;renderLib()},3000);return}
+    clearTimeout(libT);libArm=null;sessions=sessions.filter(x=>x.id!==d.rm);await delS(d.rm);await delV(d.rm);if(S&&S.id===d.rm){S=null;em=null;showVideo(null);render()}renderLib();say('削除しました')}});
+
+/* ---- 読み込み ---- */
+const finishImport=async ns=>{flush();okInfo=null;em=null;sessions.push(ns);S=ns;await putS(ns);ls.set('timestudy-last',ns.id);showVideo(null);render();closeOv($('ovLib'));closeOv($('ovMenu'));
+  say(`${totalRecs(ns)}件の記録を読み込みました${ns.tracks.length>1?'（軸'+ns.tracks.length+'つ）':''}。動画を選ぶと続きから記録できます`)};
+$('fileImp').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const label=f.name.replace(/\.[^.]+$/,'').replace(/_観測$/,'');
+    if(/\.(xlsx|xls)$/i.test(f.name)){if(typeof XLSX==='undefined')throw new Error('xlsxを読む機能を読み込めませんでした');
+      const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),info=readInfo(wb),multi=wb.SheetNames.filter(n=>n.startsWith('記録_'));
+      if(multi.length){await finishImport(importParts(multi.map(n=>({rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''}),name:n.slice(3),sheet:n})),info,label));return}
+      const sh=wb.Sheets['記録']||wb.Sheets[wb.SheetNames[0]];await finishImport(importRows(XLSX.utils.sheet_to_json(sh,{header:1,defval:''}),info,label))}
+    else await finishImport(importRows(parseText(await f.text()),null,label))}
+  catch(err){say('読み込めませんでした：'+(err&&err.message||err))}});
+$('pasteGo').onclick=async()=>{const txt=$('pasteIn').value;if(!txt.trim())return say('表を貼り付けてください');
+  try{await finishImport(importRows(parseText(txt),null,'貼り付けた記録'));$('pasteIn').value=''}catch(err){say('読み込めませんでした：'+(err&&err.message||err))}};
+
+/* ---- 書き出し ---- */
+let dl=null;
+const getDl=async()=>{if(dl)return dl;try{if(window.claude&&window.claude.use)dl=await window.claude.use('downloads')}catch(e){}return dl};
+/* claude.aiの中では専用の保存窓口、それ以外（GitHub Pagesなど）では普通のダウンロード */
+const inClaude=()=>typeof window.claude!=='undefined';
+const canSave=()=>!!dl||!inClaude();
+const saveFile=async(filename,data)=>{if(dl)return dl.save({filename,data});
+  const type=filename.endsWith('.csv')?'text/csv;charset=utf-8':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const u=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)};
+getDl().then(d=>{if(!d&&inClaude()){$('noDl').hidden=false;$('xlsx').innerHTML=ico('copy')+'表をコピー（ここでは保存できません）'}});
+let expExt='xlsx';
+const openCopy=()=>{if(!S||!items().length)return say('まだ記録がありません');$('csv').value=exportRows().map(r=>r.join('\t')).join('\n');openOv('ovCopy')};
+$('copyBtn').onclick=openCopy;
+$('xlsx').onclick=async()=>{if(!S||!items().length){say('まだ記録がありません');return}
+  await getDl();if(!canSave()){$('noDl').hidden=false;return openCopy()}
+  expExt=typeof XLSX==='undefined'?'csv':'xlsx';
+  $('expName').value=S.expName||(safeName(S.name)||'作業時間観測')+'_観測';$('expExt').textContent='.'+expExt;syncTrackOf(S);
+  $('expWhat').textContent=expExt==='csv'?'今の軸の記録だけをCSVで保存します（xlsxを作る機能を読み込めなかったため）':S.tracks.length>1?`軸${S.tracks.length}つ分の「記録」「集計」「周ごと」と「設定」シート`:'「記録」「作業別集計」「周ごと」「設定」の4シート';
+  openOv('ovExp');setTimeout(()=>{const i=$('expName');i.focus();i.setSelectionRange(0,i.value.length)},50)};
+$('expName').addEventListener('keydown',e=>{if(e.key==='Enter')$('expGo').click()});
+$('expGo').onclick=async()=>{const base=safeName($('expName').value)||'作業時間観測_観測';S.expName=base;persist();const filename=base+'.'+expExt;closeOv($('ovExp'));
+  try{await saveFile(filename,expExt==='csv'?'﻿'+exportRows().map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\r\n'):build());say('「'+filename+'」を保存しました')}
+  catch(e){const c=e&&e.code;if(c==='declined')say('キャンセルしました');else if(c==='rate_limited')say('少し待ってからもう一度');else{say('保存できませんでした。表をコピーしてください');openCopy()}}};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('csv').value);say('コピーしました')}catch(e){$('csv').select();say('選択しました。長押しでコピー')}};
+
+/* ---- 比較 ---- */
+const cmp={k:null,mode:'all',tiles:[],o:0,o0:0,t0:0,rate:0.5,playing:false,max:0,raf:0,hold:0};
+const cmpSegs=k=>{const it=items();if(k==='irr')return it.filter(x=>x.k==='i').map(x=>({a:x.beg,b:x.end,d:x.dur,lab:`${x.c}周目`,memo:x.x.memo||'',ov:0}));
+  return it.filter(x=>x.k==='r'&&x.r.tid===k).map(x=>({a:x.beg,b:x.end,d:x.dur,lab:`#${x.i+1}・${x.c}周目`,memo:x.r.memo||'',ov:x.ov}))};
+const cmpChips=()=>{const ch=S.tasks.map(t=>({k:t.id,n:t.name||'（無名）',c:cmpSegs(t.id).length,col:colorOf(t.id)})).filter(x=>x.c),ic=cmpSegs('irr').length;
+  $('cmpChips').innerHTML=ch.map(x=>`<button data-k="${esc(x.k)}" aria-pressed="${cmp.k===x.k}"><span style="width:10px;height:10px;border-radius:3px;background:${x.col}"></span>${esc(x.n)} <span class="num">${x.c}</span></button>`).join('')+(ic?`<button class="irrc" data-k="irr" aria-pressed="${cmp.k==='irr'}">${IRR} <span class="num">${ic}</span></button>`:'')
+    +`<span class="sep"></span><button data-mode="all" aria-pressed="${cmp.mode==='all'}">全部</button><button data-mode="fs" aria-pressed="${cmp.mode==='fs'}">最速と最遅</button>`};
+const cmpStop=()=>{cmp.playing=false;cancelAnimationFrame(cmp.raf);for(const t of cmp.tiles)t.v.pause();$('cmpPlay').innerHTML=ico('play')};
+const cmpClose=()=>{cmpStop();for(const t of cmp.tiles){t.v.removeAttribute('src');t.v.load()}cmp.tiles=[];$('cmpGrid').innerHTML=''};
+const cmpLabel=()=>{$('cmpOff').textContent='+'+cmp.o.toFixed(2)+'秒';$('cmpRange').value=cmp.o;for(const t of cmp.tiles){const f=t.a+cmp.o>=t.b-0.005;t.el.classList.toggle('done',f);t.el.querySelector('.fin').hidden=!f}};
+const cmpSet=o=>{cmp.o=Math.min(Math.max(0,o),cmp.max);for(const t of cmp.tiles)if(t.v.readyState>=1)t.v.currentTime=Math.min(t.a+cmp.o,t.b);cmpLabel()};
+const cmpBuild=()=>{cmpStop();for(const t of cmp.tiles){t.v.removeAttribute('src');t.v.load()}let segs=cmpSegs(cmp.k);cmpChips();
+  if(!segs.length||!url){cmp.tiles=[];$('cmpGrid').innerHTML=`<p class="none" style="grid-column:1/-1">${url?'記録がありません':'動画を選ぶと比較できます'}</p>`;return}
+  const ds=segs.map(s=>s.d),mn=Math.min(...ds),mx=Math.max(...ds);
+  if(cmp.mode==='fs'&&segs.length>2){const f=segs.find(s=>s.d===mn),w=segs.find(s=>s.d===mx);segs=f===w?[f]:[f,w]}
+  $('cmpGrid').innerHTML=segs.map((s,i)=>`<div class="tile${cmp.mode==='fs'?' big':''}"><video muted playsinline preload="auto"></video>${segs.length>1&&mn!==mx?(s.d===mn?'<span class="bd fast">最速</span>':s.d===mx?'<span class="bd slow">最遅</span>':''):''}<span class="fin" hidden>終わり</span><div class="tl2"><span>${esc(s.lab)}${s.memo?'・'+esc(s.memo):''}</span><span><b class="num">${s.d.toFixed(2)}</b>秒${s.ov>0?'（⚠除く）':''}</span></div></div>`).join('');
+  cmp.tiles=[...$('cmpGrid').querySelectorAll('.tile')].map((el,i)=>{const v2=el.querySelector('video'),s=segs[i];v2.src=url;v2.playbackRate=cmp.rate;v2.addEventListener('loadedmetadata',()=>{v2.currentTime=Math.min(s.a+cmp.o,s.b)},{once:true});return{el,v:v2,a:s.a,b:s.b}});
+  cmp.max=Math.max(...cmp.tiles.map(t=>t.b-t.a));$('cmpRange').max=r2(cmp.max);cmpSet(0)};
+const cmpTick=()=>{if(!cmp.playing)return;const now=performance.now();
+  if(cmp.hold){if(now<cmp.hold){cmp.raf=requestAnimationFrame(cmpTick);return}cmp.hold=0;cmpSet(0);cmp.o0=0;cmp.t0=now;for(const t of cmp.tiles)t.v.play().catch(()=>{})}
+  cmp.o=cmp.o0+(now-cmp.t0)/1000*cmp.rate;
+  if(cmp.o>=cmp.max){cmp.o=cmp.max;cmpLabel();for(const t of cmp.tiles){t.v.pause();t.v.currentTime=t.b}cmp.hold=now+700;cmp.raf=requestAnimationFrame(cmpTick);return}
+  for(const t of cmp.tiles){const target=t.a+cmp.o;if(target>=t.b){if(!t.v.paused){t.v.pause();t.v.currentTime=t.b}}
+    else{if(t.v.paused&&t.v.readyState>=2){t.v.currentTime=target;t.v.play().catch(()=>{})}else if(Math.abs(t.v.currentTime-target)>0.2)t.v.currentTime=target}}
+  cmpLabel();cmp.raf=requestAnimationFrame(cmpTick)};
+const cmpPlay=()=>{if(!cmp.tiles.length)return;if(cmp.playing){cmpStop();cmpSet(cmp.o);return}if(cmp.o>=cmp.max)cmpSet(0);cmp.playing=true;cmp.hold=0;cmp.o0=cmp.o;cmp.t0=performance.now();
+  for(const t of cmp.tiles){t.v.playbackRate=cmp.rate;if(t.a+cmp.o<t.b){t.v.currentTime=t.a+cmp.o;t.v.play().catch(()=>{})}}$('cmpPlay').innerHTML=ico('pause');cmp.raf=requestAnimationFrame(cmpTick)};
+$('cmpPlay').onclick=cmpPlay;$('cmpRestart').onclick=()=>{const p=cmp.playing;cmpStop();cmpSet(0);if(p)cmpPlay()};
+$('cmpBack').onclick=()=>{cmpStop();cmpSet(cmp.o-1/30)};$('cmpFwd').onclick=()=>{cmpStop();cmpSet(cmp.o+1/30)};
+$('cmpRange').addEventListener('input',e=>{cmpStop();cmpSet(+e.target.value)});
+$('cmpSpeed').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cmp.rate=+b.dataset.r;for(const x of $('cmpSpeed').children)x.setAttribute('aria-pressed',x===b);for(const t of cmp.tiles)t.v.playbackRate=cmp.rate;cmp.o0=cmp.o;cmp.t0=performance.now()});
+$('cmpChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.mode)cmp.mode=b.dataset.mode;else cmp.k=b.dataset.k;cmp.o=0;cmpBuild()});
+$('cmpGrid').addEventListener('click',e=>{const t=e.target.closest('.tile');if(t&&cmp.mode==='all')t.classList.toggle('big')});
+const openCmp=()=>{if(!S||!items().length){$('cmpChips').innerHTML='';$('cmpGrid').innerHTML='<p class="none">まだ記録がありません</p>';return}
+  const has=k=>cmpSegs(k).length>0,cur=norm(S.cur),nt=seqOf(cur.c)[cur.p];
+  if(!(cmp.k&&(cmp.k==='irr'?has('irr'):S.tasks.some(t=>t.id===cmp.k)&&has(cmp.k))))cmp.k=(nt&&has(nt.id))?nt.id:(S.tasks.find(t=>has(t.id))||{id:'irr'}).id;
+  cmp.o=0;cmpBuild()};
+
+/* ---- 起動 ---- */
+showStep();render();
+window.addEventListener('resize',()=>renderTL());
+(async()=>{db=await openDB();if(!db){say('このブラウザでは保存できません');return}
+  sessions=await allS()||[];templates=await allT()||[];const lastId=ls.get('timestudy-last');
+  const s=sessions.find(x=>x.id===lastId)||[...sessions].sort((a,b)=>b.updated-a.updated)[0];if(s)await openSession(s)})();
+
+}
+</script>
+</body>
+</html>
