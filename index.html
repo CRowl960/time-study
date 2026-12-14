@@ -180,9 +180,9 @@ h4{font-size:13px;color:var(--sub);font-weight:500;margin:16px 0 6px}
 .tabs button[aria-current=page] svg{stroke-width:2.5}
 
 /* お知らせ（動画の上） */
-.toast{position:fixed;left:50%;top:calc(var(--top) + 10px);transform:translate(-50%,-10px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;z-index:20;max-width:calc(100vw - 24px)}
-.toast.on{opacity:1;transform:translate(-50%,0)}
-.toast.act{pointer-events:auto;display:flex;gap:12px;align-items:center}
+.toast{position:fixed;left:12px;right:12px;text-align:center;top:calc(var(--top) + 10px);transform:translateY(-10px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;z-index:20;}
+.toast.on{opacity:1;transform:none}
+.toast.act{pointer-events:auto;display:flex;gap:12px;align-items:center;justify-content:center}
 .toast .tbtn{min-height:36px;min-width:0;background:none;border:1px solid currentColor;color:inherit;font-weight:700;padding:0 12px;flex:none}
 
 /* シート */
@@ -253,6 +253,8 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
   main{grid-column:2;grid-row:2;padding:4px 0}
   body.t-stats main,body.t-cmp main{grid-column:1/-1}
   .vid video{max-height:calc(100dvh - var(--top) - var(--nav) - 120px)}
+  body.t-edit .vid video{max-height:calc(100dvh - var(--top) - var(--nav) - 180px)}
+  body.t-edit .stage{position:sticky}
   .lap{min-height:90px}
   .tabs button{flex-direction:row;gap:6px;font-size:13px}
 }
@@ -332,12 +334,12 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
    <button class="lap start" id="lap"><span class="tag num" id="lapTag"></span><b id="lapMain"></b><small id="lapHint"></small></button>
    <button class="irrB" id="irrBtn" aria-pressed="false"><svg class="i"><use href="#i-alert"/></svg><span id="irrLbl">イレギュラー</span></button>
   </div>
-  <div class="memoBar" id="memoBar" hidden><svg class="i"><use href="#i-memo"/></svg><div class="chips" id="mbChips"></div><button id="mbEdit" aria-label="メモを書く"><svg class="i"><use href="#i-edit"/></svg></button><button id="mbX" aria-label="あとで"><svg class="i"><use href="#i-x"/></svg></button></div>
   <div class="row">
    <button class="chip" id="startBtn"><svg class="i"><use href="#i-flag"/></svg><span class="num" id="startLbl">—</span></button>
    <button class="chip" id="nextBtn"><svg class="i"><use href="#i-next"/></svg><span id="nextLbl">—</span><svg class="i"><use href="#i-down"/></svg></button>
    <button class="chip push" id="undo"><svg class="i"><use href="#i-undo"/></svg>取消</button>
   </div>
+  <div class="memoBar" id="memoBar" hidden><svg class="i"><use href="#i-memo"/></svg><div class="chips" id="mbChips"></div><button id="mbEdit" aria-label="メモを書く"><svg class="i"><use href="#i-edit"/></svg></button><button id="mbX" aria-label="あとで"><svg class="i"><use href="#i-x"/></svg></button></div>
   <h4>直近の記録</h4>
   <ul class="recent" id="recent"></ul>
  </section>
@@ -434,6 +436,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
 
 <!-- 次の作業 -->
 <div class="ov" id="ovNext"><div class="sh"><div class="hd"><h3><svg class="i"><use href="#i-next"/></svg>次に記録する作業</h3><button class="ic ghost" data-close aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <p class="hint" id="nHint" hidden><svg class="i"><use href="#i-info"/></svg><span>すでに記録した周です。ここに戻すと、同じ周の番号が重なります。</span></p>
  <div class="cycStep"><button class="ic" id="nPrev" aria-label="前の周"><svg class="i"><use href="#i-l"/></svg></button><b class="num" id="nCyc">1周目</b><button class="ic" id="nNext" aria-label="次の周"><svg class="i"><use href="#i-r"/></svg></button></div>
  <div class="nextList" id="nextList"></div>
 </div></div>
@@ -449,6 +452,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
  <label for="expName" style="font-size:14px;color:var(--sub)">ファイル名</label>
  <div class="tpl" style="margin-top:4px"><input type="text" id="expName" autocomplete="off"><span class="num" id="expExt" style="color:var(--sub)">.xlsx</span></div>
  <p class="hint"><svg class="i"><use href="#i-info"/></svg><span id="expWhat"></span></p>
+ <p class="hint" id="expWarn" hidden style="color:var(--irr)"><svg class="i"><use href="#i-alert"/></svg><span>イレギュラーが継続中です。終わりを押していない分は書き出しに含まれません。</span></p>
  <div class="row"><button class="pri" id="expGo" style="flex:1"><svg class="i"><use href="#i-dl"/></svg>保存</button><button data-close>やめる</button></div>
 </div></div>
 
@@ -500,8 +504,10 @@ const delTpl=id=>tx('templates','readwrite',x=>x.delete(id)).catch(()=>{});
 
 let sessions=[],templates=[],S=null,saveT;
 /* 記録は押した瞬間に保存。再生位置だけ少し遅らせて保存 */
-const persist=()=>{if(!S)return;S.updated=Date.now();clearTimeout(saveT);putS(S)};
-const persistSoon=()=>{if(!S)return;const s=S;clearTimeout(saveT);saveT=setTimeout(()=>putS(s),400)};
+/* 変更があるたびに呼ぶ（「元に戻す」が古くなったかの判定などに使う） */
+const mutHooks=[];
+const persist=()=>{if(!S)return;S.updated=Date.now();clearTimeout(saveT);putS(S);for(const f of mutHooks)f()};
+const persistSoon=()=>{if(!S)return;const s=S;clearTimeout(saveT);saveT=setTimeout(()=>putS(s),150)};
 const flush=()=>{if(S){clearTimeout(saveT);putS(S)}};
 const defTasks=()=>['部品を取る','部品を置く','ねじを締める','検査する','箱に入れる'].map(n=>({id:uid(),name:n,every:1,off:1}));
 const fixT=t=>{t.irr=t.irr||[];t.irrOpen=t.irrOpen||null;t.recs=t.recs||[];t.cur=t.cur||{c:1,p:0};t.recs.forEach(r=>{if(r.memo==null)r.memo=''});t.tasks.forEach(k=>{k.every=Math.max(1,k.every|0);k.off=Math.min(Math.max(1,k.off|0),k.every)})};
@@ -522,7 +528,7 @@ const norm=cur=>{let {c,p}=cur;for(let i=0;i<200;i++){if(p<seqOf(c).length)retur
 const adv=cur=>norm({c:cur.c,p:cur.p+1});
 const gcd=(a,b)=>b?gcd(b,a%b):a;
 const lcmAll=()=>S.tasks.reduce((l,t)=>l/gcd(l,t.every)*t.every,1);
-const tname=r=>{const t=S.tasks.find(x=>x.id===r.tid);return t?t.name:r.nm};
+const tname=r=>{const t=S.tasks.find(x=>x.id===r.tid);return (t?t.name:r.nm)||'（無名）'};
 const sortAll=()=>{S.recs.sort((a,b)=>a.t-b.t);S.irr.sort((a,b)=>a.t1-b.t1)};
 
 /* ---- 記録の並び（作業とイレギュラーを時刻順に） ---- */
@@ -658,17 +664,33 @@ const parseText=txt=>{txt=txt.replace(/^﻿/,'');const lines=txt.split(/\r?\n/).
 const COLORS=['#0b5d63','#2f6db3','#7a4fb5','#b0477a','#5e7d1f','#9a6a12','#3d8b8b','#6b5b4b','#1f7a4d','#8a3d2e'];
 const colorOf=tid=>{const i=S?S.tasks.findIndex(t=>t.id===tid):-1;return i<0?'#777':COLORS[i%COLORS.length]};
 let toastT;
-const say=(t,snapJ)=>{const e=$('toast');e.textContent='';const sp=document.createElement('span');sp.textContent=t;e.append(sp);
-  if(snapJ){const b=document.createElement('button');b.className='tbtn';b.type='button';b.textContent='元に戻す';const sid=S&&S.id;
-    b.onclick=()=>{if(S&&S.id===sid){restore(snapJ);say('元に戻しました')}};e.append(b);e.classList.add('act')}else e.classList.remove('act');
-  e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on','act'),snapJ?6000:2600)};
+/* お知らせ。元に戻せる操作には「元に戻す」をつける（何段でも戻せる。ほかの操作をしたら無効） */
+const say=(t,undo)=>{const e=$('toast');e.textContent='';const sp=document.createElement('span');sp.textContent=t;e.append(sp);
+  if(undo){const b=document.createElement('button');b.className='tbtn';b.type='button';b.textContent='元に戻す';b.onclick=doUndo;e.append(b);e.classList.add('act')}else e.classList.remove('act');
+  e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on','act'),undo?6000:2600)};
 const snap=()=>JSON.stringify({tk:S.tk,recs:S.recs,irr:S.irr,irrOpen:S.irrOpen,cur:S.cur,start:S.start,tasks:S.tasks});
+let mutGen=0,undoStack=[],undoGen=-1,undoSid=null,undoBusy=false;
+/* 元に戻せる操作の途中以外で変更があったら、出ている「元に戻す」は古くなるので閉じる */
+mutHooks.push(()=>{mutGen++;const e=$('toast');if(!undoBusy&&e.classList.contains('act'))e.classList.remove('on','act')});
+/* 元に戻せる操作の前に呼ぶ。戻すときは控えを1段ずつ使う */
+const beginUndo=()=>{undoBusy=true;return{j:snap(),g:mutGen}};
+const undoable=(msg,u)=>{undoBusy=false;if(u.g!==undoGen||undoSid!==S.id)undoStack=[];undoStack.push(u.j);undoGen=mutGen;undoSid=S.id;say(msg,true)};
+const doUndo=()=>{if(!S||undoSid!==S.id||mutGen!==undoGen||!undoStack.length){say('ほかの操作をしたので、元に戻せません');return}
+  undoBusy=true;restore(undoStack.pop());undoBusy=false;undoGen=mutGen;say(undoStack.length?'元に戻しました（さらに戻せます）':'元に戻しました',undoStack.length>0)};
 const restore=j=>{okInfo=null;const o=JSON.parse(j);if(o.tk&&o.tk!==S.tk&&S.tracks.some(t=>t.id===o.tk))switchTrack(o.tk,true);delete o.tk;Object.assign(S,o);
-  sel=null;rep=false;if(em){const it=items();em=null;if(tab==='edit'&&it.length)selectItem(it[it.length-1],true)}persist();render();if($('ovSet').classList.contains('open'))renderTasks()};
+  sel=null;rep=false;if(em&&!itemValid(em)){em=null;const it=items();if(tab==='edit'&&it.length)selectItem(it[it.length-1],true)}persist();render();if($('ovSet').classList.contains('open'))renderTasks()};
 
-/* ---- シート ---- */
-const openOv=id=>$(id).classList.add('open');
-const closeOv=el=>el.classList.remove('open');
+/* ---- シート（Androidの「戻る」で閉じられるように履歴を使う） ---- */
+const useHist=()=>typeof window.claude==='undefined';
+/* シートを開くと履歴を1つ積み、Androidの戻るで閉じられるようにする。
+   ボタンで閉じた直後に別のシートを開いたとき（メニュー→設定など）は、積んだ履歴をそのシートに付け替える */
+let ovClosePend=false,ovIgnorePop=0;
+const openOv=id=>{const el=$(id);if(el.classList.contains('open'))return;el.classList.add('open');if(!useHist())return;
+  try{if(ovClosePend){ovClosePend=false;history.replaceState({ov:id},'')}else history.pushState({ov:id},'')}catch(e){}};
+const closeOv=(el,fromPop)=>{if(!el.classList.contains('open'))return;el.classList.remove('open');
+  if(fromPop||!useHist()||!(history.state&&history.state.ov))return;
+  ovClosePend=true;setTimeout(()=>{if(!ovClosePend)return;ovClosePend=false;ovIgnorePop++;try{history.back()}catch(e){ovIgnorePop--}},0)};
+window.addEventListener('popstate',()=>{if(ovIgnorePop>0){ovIgnorePop--;return}const open=[...document.querySelectorAll('.ov.open')].pop();if(open)closeOv(open,true)});
 document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o||e.target.closest('[data-close]'))closeOv(o)}));
 $('menuBtn').onclick=()=>openOv('ovMenu');
 $('mLib').onclick=()=>{closeOv($('ovMenu'));renderLib();openOv('ovLib')};
@@ -676,8 +698,13 @@ $('mSet').onclick=()=>{closeOv($('ovMenu'));if(!S)return say('先に動画を選
 $('mAxis').onclick=()=>{closeOv($('ovMenu'));$('ttl').click()};
 
 /* ---- タブ ---- */
-let tab='rec';
-const setTab=t=>{if(t===tab)return;if(tab==='cmp')cmpClose();rep=false;tab=t;document.body.className='t-'+t;
+let tab='rec',recPos=null;
+const setTab=t=>{if(t===tab)return;if(tab==='cmp')cmpClose();
+  if(rep){rep=false;v.pause()}
+  /* 修正タブに入る前の再生位置を覚えておき、記録タブに戻ったら戻す */
+  if(t==='edit'&&tab!=='edit'&&v.src)recPos=v.currentTime;
+  if(tab==='edit'&&t==='rec'&&recPos!=null&&v.src){v.pause();v.currentTime=recPos;recPos=null}
+  tab=t;document.body.className='t-'+t;ls.set('ts2-tab',t);
   for(const b of document.querySelectorAll('.tabs button'))b.setAttribute('aria-current',b.dataset.tab===t?'page':'false');
   $('pRec').hidden=t!=='rec';$('pEdit').hidden=t!=='edit';$('pStats').hidden=t!=='stats';$('pCmp').hidden=t!=='cmp';
   $('tlbar').hidden=t!=='edit';
@@ -693,7 +720,7 @@ const showVideo=blob=>{if(url)URL.revokeObjectURL(url);url=null;sel=null;rep=fal
   else{v.removeAttribute('src');v.load();$('vempty').style.display='grid';$('vbox').style.minHeight='180px';$('tnow').hidden=true;$('emptyMsg').textContent=S?'この記録の動画を選び直す':'動画を選ぶ'}};
 const storeVideo=async f=>{try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
   say('動画を保存中…');try{await putV(S.id,f);S.hasVideo=true;persist();say('動画と記録を保存しました')}catch(e){S.hasVideo=false;say('動画は保存できませんでした（容量不足？）。記録は保存されます')}};
-const startNew=async f=>{if(!f)return;flush();okInfo=null;em=null;S=fix(newSession(f.name.replace(/\.[^.]+$/,'')));sessions.push(S);showVideo(f);render();await putS(S);ls.set('timestudy-last',S.id);storeVideo(f)};
+const startNew=async f=>{if(!f)return;flush();okInfo=null;em=null;hideMemoBar();memoTarget=null;recPos=null;S=fix(newSession(f.name.replace(/\.[^.]+$/,'')));sessions.push(S);showVideo(f);render();await putS(S);ls.set('timestudy-last',S.id);storeVideo(f)};
 $('file').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(S&&!S.hasVideo){showVideo(f);storeVideo(f);render()}else startNew(f)});
 $('file2').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f){closeOv($('ovMenu'));startNew(f)}});
 $('file3').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;closeOv($('ovLib'));if(!S){startNew(f);return}showVideo(f);storeVideo(f);render()});
@@ -745,7 +772,9 @@ const renderTL=()=>{const tin=$('tlin');tlEls=[];hdlEls=[];
 const positionTL=()=>{const it=items(),map=new Map(it.map(x=>[(x.k==='r'?'r'+x.i:'i'+x.j),x]));
   for(const e of tlEls){const x=map.get(e.d.dataset.key);if(!x)continue;e.d.style.left=(x.beg*zoom)+'px';e.d.style.width=Math.max(2,(x.end-x.beg)*zoom)+'px';
     if(x.k==='r')e.d.title=`${tname(x.r)} ${x.dur.toFixed(2)}秒`}
-  if(hdlEls.length&&em&&itemValid(em)){const m=itemOf(em);for(const h of hdlEls)h.style.left=((h.dataset.w==='beg'?m.beg:m.end)*zoom)+'px'}};
+  if(hdlEls.length&&em&&itemValid(em)){const m=itemOf(em),narrow=(m.end-m.beg)*zoom<34;
+    /* 区間が細いときは、つまみを外側へ少しずらして両方つかめるようにする */
+    for(const h of hdlEls){const x=(h.dataset.w==='beg'?m.beg:m.end)*zoom+(narrow?(h.dataset.w==='beg'?-11:11):0);h.style.left=Math.max(14,x)+'px'}}};
 const follow=(t,force)=>{const tl=$('tl'),x=t*zoom;if(force||x<tl.scrollLeft+20||x>tl.scrollLeft+tl.clientWidth-20)tl.scrollLeft=Math.max(0,x-tl.clientWidth*0.35)};
 $('zIn').onclick=()=>{const i=ZS.indexOf(zoom);zoom=ZS[Math.min(ZS.length-1,(i<0?3:i)+1)];ls.set('ts2-zoom',zoom);renderTL();follow(v.currentTime,true)};
 $('zOut').onclick=()=>{const i=ZS.indexOf(zoom);zoom=ZS[Math.max(0,(i<0?3:i)-1)];ls.set('ts2-zoom',zoom);renderTL();follow(v.currentTime,true)};
@@ -759,7 +788,9 @@ $('tl').addEventListener('click',e=>{if(!S||!v.src||dragging)return;if(e.target.
 let dragging=false,dragRaf=0,dragT=null;
 $('tl').addEventListener('pointerdown',e=>{const h=e.target.closest('.hdl');if(!h||!em)return;e.preventDefault();
   dragging=true;h.setPointerCapture(e.pointerId);v.pause();if(em.w!==h.dataset.w){em.w=h.dataset.w;for(const x of hdlEls)x.classList.toggle('on',x===h);renderEdit()}
-  const mv=ev=>{dragT=tlTime(ev);if(!dragRaf)dragRaf=requestAnimationFrame(()=>{dragRaf=0;if(dragT!=null)emSet(dragT,true)})};
+  /* つまんだ位置からの移動量で動かす（つまみの見た目の位置とずれない） */
+  const x0=e.clientX,t0=emBound().t;
+  const mv=ev=>{dragT=t0+(ev.clientX-x0)/zoom;if(!dragRaf)dragRaf=requestAnimationFrame(()=>{dragRaf=0;if(dragT!=null)emSet(dragT,true)})};
   const up=()=>{h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);
     setTimeout(()=>{dragging=false},50);dragT=null;persist();render()};
   h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up)});
@@ -785,11 +816,13 @@ const lap=()=>{const now=performance.now();if(now-lastTap<150)return;lastTap=now
   if(!S.tasks.length){lapNg('作業を設定してください');return}
   const t=v.currentTime;
   if(S.start==null){S.start=t;S.cur=norm({c:1,p:0});persist();render();lapOk('開始 '+fmt(t));return}
-  const lr=S.recs[S.recs.length-1];
-  if((lr&&t<=lr.t)||(S.irr.length&&t<S.irr[S.irr.length-1].t1)){lapNg('最後の記録より前です。直すときは「修正」タブで');return}
+  if(t<=S.start+0.005){lapNg('開始位置より前です。動画を進めてから押してください');return}
+  const lr=S.recs[S.recs.length-1],le=lastEnd();
+  if(le>-Infinity&&Math.abs(t-le)<0.005){lapNg('前の記録と同じ位置です。動画を進めてから押してください');return}
+  if((lr&&t<lr.t)||(S.irr.length&&t<S.irr[S.irr.length-1].t1)){lapNg('最後の記録より前です。直すときは「修正」タブで');return}
   if(S.irrOpen&&t<=S.irrOpen.t0){lapNg('イレギュラーの始めより前です');return}
   const cur=norm(S.cur),task=seqOf(cur.c)[cur.p];if(!task){lapNg('この周に作業がありません');return}
-  let closed=null;if(S.irrOpen){closed={t0:S.irrOpen.t0,t1:t,c:S.irrOpen.c,memo:''};S.irr.push(closed);S.irrOpen=null}
+  let closed=null;if(S.irrOpen){closed={t0:S.irrOpen.t0,t1:t,c:S.irrOpen.c,memo:'',byLap:true};S.irr.push(closed);S.irrOpen=null}
   S.recs.push({t,tid:task.id,nm:task.name,c:cur.c,p:cur.p,memo:''});S.cur=adv(cur);persist();render();
   const me=items().find(x=>x.k==='r'&&x.r===S.recs[S.recs.length-1]);lapOk((task.name||'（無名）')+' '+(me?me.dur.toFixed(2):''));
   if(closed)showMemoBar(closed)};
@@ -799,37 +832,48 @@ const recentMemos=()=>{const s=new Set();if(S){for(const x of [...S.irr].reverse
 const hideMemoBar=()=>{$('memoBar').hidden=true;clearTimeout(mbT)};
 const showMemoBar=x=>{memoTarget=x;const list=[...new Set(recentMemos().concat(PRESETS))].slice(0,8);
   $('mbChips').innerHTML=list.map(m=>`<button type="button" data-m="${esc(m)}">${esc(m)}</button>`).join('');$('memoBar').hidden=false;$('mbChips').scrollLeft=0;clearTimeout(mbT);mbT=setTimeout(hideMemoBar,12000)};
-$('mbChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!memoTarget)return;memoTarget.memo=b.dataset.m;persist();render();hideMemoBar();say('メモ：'+b.dataset.m)});
+$('mbChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!memoTarget||!S||!S.irr.includes(memoTarget)){hideMemoBar();return}memoTarget.memo=b.dataset.m;persist();render();hideMemoBar();say('メモ：'+b.dataset.m)});
 $('mbX').onclick=hideMemoBar;
 $('mbEdit').onclick=()=>{if(!memoTarget)return;v.pause();hideMemoBar();$('mDur').textContent=(memoTarget.t1-memoTarget.t0).toFixed(2)+'秒';$('mMemo').value=memoTarget.memo||'';openOv('ovMemo');setTimeout(()=>$('mMemo').focus(),50)};
 $('mSave').onclick=()=>{if(memoTarget){memoTarget.memo=$('mMemo').value.trim();persist();render()}closeOv($('ovMemo'))};
 $('mMemo').addEventListener('keydown',e=>{if(e.key==='Enter')$('mSave').click()});
-const irrToggle=()=>{if(!ready())return;if(S.start==null){say('先に「開始」を押してください');return}
+let lastIrr=0;
+const irrToggle=()=>{const now=performance.now();if(now-lastIrr<300)return;lastIrr=now;
+  if(!ready())return;if(S.start==null){say('先に「開始」を押してください');return}
   const t=v.currentTime;
-  if(!S.irrOpen){if(t<lastEnd()){say('最後の記録より前です');return}S.irrOpen={t0:t,c:norm(S.cur).c};persist();render();say('イレギュラー開始。終わったらもう一度押す');return}
-  if(t<=S.irrOpen.t0){say('始めより後の位置で押してください');return}
+  if(!S.irrOpen){if(t<=S.start+0.005){say('開始位置より前です');return}if(t<lastEnd()){say('最後の記録より前です');return}
+    S.irrOpen={t0:t,c:norm(S.cur).c};persist();render();say('イレギュラー開始。終わったらもう一度押す');return}
+  if(t<=S.irrOpen.t0+0.005){say('始めより後の位置で押してください');return}
   const x={t0:S.irrOpen.t0,t1:t,c:S.irrOpen.c,memo:''};S.irr.push(x);S.irrOpen=null;persist();render();say('イレギュラー '+(t-x.t0).toFixed(2)+'秒');showMemoBar(x)};
 $('irrBtn').onclick=irrToggle;
-$('undo').onclick=()=>{if(!S)return;okInfo=null;const j=snap();let m='';
+let startArm=0;
+$('undo').onclick=()=>{if(!S)return;okInfo=null;sortAll();const lr=S.recs[S.recs.length-1],li=S.irr[S.irr.length-1];
+  /* 記録が1つもないときの取消は開始位置を消すので、2回押しにする */
+  if(!S.irrOpen&&!lr&&!li&&S.start!=null&&performance.now()-startArm>3000){startArm=performance.now();say('もう一度押すと開始位置を取り消します');return}
+  const u=beginUndo();let m='';
   if(S.irrOpen){S.irrOpen=null;m='イレギュラー開始を取り消しました'}
-  else{sortAll();const lr=S.recs[S.recs.length-1],li=S.irr[S.irr.length-1];
-    if(li&&lr&&li.t1===lr.t){S.recs.pop();S.irr.pop();S.cur={c:lr.c,p:lr.p};S.irrOpen={t0:li.t0,c:li.c};m='取り消し：'+tname(lr)+'（イレギュラーは継続中）'}
-    else if(li&&(!lr||li.t1>lr.t)){S.irr.pop();m='イレギュラーを取り消しました'}
-    else if(lr){S.recs.pop();S.cur={c:lr.c,p:lr.p};m='取り消し：'+tname(lr)}
-    else if(S.start!=null){S.start=null;m='開始を取り消しました'}else return}
-  hideMemoBar();if(em&&!itemValid(em))em=null;persist();render();say(m,j)};
+  else if(li&&lr&&li.byLap&&li.t1===lr.t){S.recs.pop();S.irr.pop();S.cur={c:lr.c,p:lr.p};S.irrOpen={t0:li.t0,c:li.c};m='取り消し：'+tname(lr)+'（イレギュラーは継続中）'}
+  else if(li&&(!lr||li.t1>lr.t)){S.irr.pop();m='イレギュラーを取り消しました'}
+  else if(lr){S.recs.pop();S.cur={c:lr.c,p:lr.p};m='取り消し：'+tname(lr)}
+  else if(S.start!=null){S.start=null;startArm=0;m='開始を取り消しました'}else{undoBusy=false;return}
+  hideMemoBar();if(em&&!itemValid(em))em=null;persist();render();undoable(m,u)};
 
 /* ---- 開始位置・次の作業 ---- */
 $('startBtn').onclick=()=>{if(!S)return say('先に動画を選んでください');$('startBig').textContent=S.start!=null?'動画の '+fmt(S.start):'未設定';const al=!!(S.needAlign&&S.recs.length);$('startShift').classList.toggle('pri',al);$('startNow').classList.toggle('pri',!al);openOv('ovStart')};
-const setStart=t=>{S.start=t;if(!S.recs.length)S.cur=norm({c:1,p:0});persist();render();closeOv($('ovStart'));say('開始 '+fmt(t)+'（ラップを再計算）')};
+/* 記録より後ろへ開始位置を動かすと所要時間がマイナスになるので止める */
+const firstEdge=()=>Math.min(S.recs.length?S.recs[0].t:Infinity,S.irr.length?S.irr[0].t0:Infinity,S.irrOpen?S.irrOpen.t0:Infinity);
+const setStart=t=>{if(t>=firstEdge()-0.005){say('最初の記録より後ろにはできません。動画に合わせるなら「記録ごとずらす」を使ってください');return}
+  const u=beginUndo();S.start=t;if(!S.recs.length)S.cur=norm({c:1,p:0});persist();render();closeOv($('ovStart'));undoable('開始 '+fmt(t)+'（ラップを再計算）',u)};
 $('startNow').onclick=()=>{if(!ready())return;setStart(v.currentTime)};
 $('startZero').onclick=()=>{if(!S)return;setStart(0)};
 $('startGo').onclick=()=>{if(S&&S.start!=null&&v.src){v.pause();v.currentTime=S.start;closeOv($('ovStart'))}};
-$('startShift').onclick=()=>{if(!ready())return;const t=v.currentTime,d=t-(S.start||0);
+$('startShift').onclick=()=>{if(!ready())return;const u=beginUndo(),t=v.currentTime,d=t-(S.start||0);
   for(const tr of S.tracks){const isA=tr.id===S.tk,R=isA?S.recs:tr.recs,I=isA?S.irr:tr.irr,O=isA?S.irrOpen:tr.irrOpen;for(const r of R)r.t+=d;for(const x of I){x.t0+=d;x.t1+=d}if(O)O.t0+=d}
-  S.start=t;S.needAlign=false;persist();render();closeOv($('ovStart'));say('開始 '+fmt(t)+'（記録も一緒にずらしました）')};
+  S.start=t;S.needAlign=false;persist();render();closeOv($('ovStart'));
+  if(S.tracks.length>1){undoBusy=false;say('開始 '+fmt(t)+'（全部の軸の記録を一緒にずらしました）')}else undoable('開始 '+fmt(t)+'（記録も一緒にずらしました）',u)};
 let nc=1;
 const renderNext=()=>{const cur=norm(S.cur);$('nCyc').textContent=nc+'周目';const seq=seqOf(nc);
+  const lastC=S.recs.length?S.recs[S.recs.length-1].c:1;$('nHint').hidden=!(nc<lastC);
   $('nextList').innerHTML=seq.length?seq.map((t,i)=>`<button data-p="${i}" aria-current="${nc===cur.c&&i===cur.p}"><span class="sw" style="width:12px;height:12px;border-radius:3px;background:${colorOf(t.id)}"></span>${esc(t.name||'（無名）')}</button>`).join(''):'<p class="none">この周に作業はありません</p>'};
 $('nextBtn').onclick=()=>{if(!S)return say('先に動画を選んでください');nc=norm(S.cur).c;renderNext();openOv('ovNext')};
 $('nPrev').onclick=()=>{nc=Math.max(1,nc-1);renderNext()};$('nNext').onclick=()=>{nc++;renderNext()};
@@ -840,20 +884,36 @@ let em=null;
 const itemValid=m=>m&&(m.k==='r'?S.recs.includes(m.o):S.irr.includes(m.o));
 const itemOf=m=>items().find(x=>m.k==='r'?x.r===m.o:x.x===m.o);
 const lastItem=()=>{const it=items();return it[it.length-1]||null};
-const selectItem=(x,noSeek)=>{if(!x){em=null;render();return}const w=em?em.w:'end';
-  em={k:x.k,o:x.k==='r'?x.r:x.x,w,snap:snap()};sel={a:x.beg,b:x.end};rep=false;if(!noSeek)seekBound();else if(v.src&&v.readyState>=1){v.pause();v.currentTime=emBound().t}
-  render();follow(emBound().t,true);const li=document.querySelector('#list li.on');if(li)li.scrollIntoView({block:'nearest'})};
+const EPS=1e-6;
+/* 今選んでいる境目の位置・動かせる範囲・一緒に動くイレギュラー */
+const emBound=()=>{const o=em.o,dur=v.duration&&isFinite(v.duration)?v.duration:Infinity;
+  if(em.k==='i'){const P=Math.max(S.start??-Infinity,...S.recs.filter(r=>r.t<=o.t0+EPS).map(r=>r.t)),N=Math.min(dur,...S.recs.filter(r=>r.t>=o.t1-EPS).map(r=>r.t));
+    const others=S.irr.filter(x=>x!==o),lo0=Math.max(P,...others.filter(x=>x.t1<=o.t0+EPS).map(x=>x.t1)),hi1=Math.min(N,...others.filter(x=>x.t0>=o.t1-EPS).map(x=>x.t0));
+    return em.w==='beg'?{t:o.t0,lo:lo0,hi:o.t1,links:[]}:{t:o.t1,lo:o.t0,hi:hi1,links:[]}}
+  const i=S.recs.indexOf(o);let b,lo,hi;
+  if(em.w==='end'){b=o.t;lo=i>0?S.recs[i-1].t:S.start;hi=S.recs[i+1]?S.recs[i+1].t:dur}
+  else if(i>0){b=S.recs[i-1].t;lo=i>1?S.recs[i-2].t:S.start;hi=o.t}
+  else{b=S.start;lo=0;hi=o.t}
+  const links=[];
+  for(const x of S.irr){if(Math.abs(x.t1-b)<EPS){links.push(x);lo=Math.max(lo,x.t0)}else{if(x.t1<=b+EPS)lo=Math.max(lo,x.t1);if(x.t0>=b-EPS)hi=Math.min(hi,x.t0)}}
+  if(S.irrOpen&&S.irrOpen.t0>=b-EPS)hi=Math.min(hi,S.irrOpen.t0);
+  return{t:b,lo,hi,links}};
+const emSig=()=>{if(!em||!itemValid(em))return'';const o=em.o;if(em.k==='i')return JSON.stringify([o.t0,o.t1,o.memo||'']);
+  const i=S.recs.indexOf(o);return JSON.stringify([o.t,o.tid,o.memo||'',i>0?S.recs[i-1].t:S.start,S.irr.map(x=>x.t1)])};
+const selectItem=(x,noSeek)=>{if(!x){em=null;render();return}const w=em?em.w:'end',o=x.k==='r'?x.r:x.x;
+  const i=x.k==='r'?S.recs.indexOf(o):-1,prev=i>0?S.recs[i-1]:null;
+  em={k:x.k,o,w,orig:{t:o.t,t0:o.t0,t1:o.t1,tid:o.tid,nm:o.nm,memo:o.memo||'',prev,prevT:prev?prev.t:null,start:S.start,irrT1:S.irr.map(z=>[z,z.t1])}};em.orig.sig=emSig();
+  sel={a:x.beg,b:x.end};rep=false;
+  if(v.src&&v.readyState>=1){v.pause();v.currentTime=emBound().t}
+  render();follow(emBound().t,true)};
 const seekBound=()=>{if(!em||!v.src)return;v.pause();v.currentTime=emBound().t};
-const emBound=()=>{const o=em.o,st=st0();
-  if(em.k==='i')return em.w==='beg'?{t:o.t0,lo:-Infinity,hi:o.t1}:{t:o.t1,lo:o.t0,hi:Infinity};
-  const i=S.recs.indexOf(o),prev=i>0?S.recs[i-1]:null,next=S.recs[i+1];
-  if(em.w==='end')return{t:o.t,lo:prev?prev.t:st,hi:next?next.t:Infinity};
-  return{t:prev?prev.t:st,lo:i>1?S.recs[i-2].t:(prev?st:-Infinity),hi:o.t}};
 const emSet=(t,live)=>{if(!em)return;const o=em.o,b=emBound(),eps=0.01;
-  if(t<=b.lo+eps||t>=b.hi-eps){if(!live)say(t<=b.lo+eps?'前の境目より前にはできません':'次の境目より後にはできません');t=Math.min(Math.max(t,b.lo+eps),b.hi-eps)}
-  t=Math.max(0,Math.min(t,v.duration||Infinity));
+  /* 範囲の外を指したら端で止める。もう端より外にあるときは、逆向きに動かさない */
+  if(!(t>b.lo+eps&&t<b.hi-eps)){const c=Math.min(Math.max(t,b.lo+eps),b.hi-eps);if((t>b.t&&c<b.t)||(t<b.t&&c>b.t)){if(!live)say(t<b.t?'前の境目（記録・イレギュラー・開始位置）より前にはできません':'次の境目（記録・イレギュラー）より後にはできません');return}}
+  if(!(t>b.lo+eps&&t<b.hi-eps)){if(!live)say(t<=b.lo+eps?'前の境目（記録・イレギュラー・開始位置）より前にはできません':'次の境目（記録・イレギュラー）より後にはできません');t=Math.min(Math.max(t,b.lo+eps),b.hi-eps)}
+  if(!(t>=0))t=0;
   if(em.k==='i'){if(em.w==='beg')o.t0=t;else o.t1=t}
-  else if(em.w==='end')o.t=t;else{const i=S.recs.indexOf(o);if(i>0)S.recs[i-1].t=t;else S.start=t}
+  else{if(em.w==='end')o.t=t;else{const i=S.recs.indexOf(o);if(i>0)S.recs[i-1].t=t;else S.start=t}for(const x of b.links)x.t1=t}
   v.currentTime=t;const m=itemOf(em);if(m)sel={a:m.beg,b:m.end};
   if(live){positionTL();renderEdit()}else{persist();render()}};
 $('edBox').querySelector('.which').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!em)return;em.w=b.dataset.w;seekBound();render()});
@@ -863,12 +923,19 @@ $('edRep').onclick=()=>{if(!em||!v.src)return;const m=itemOf(em);if(!m)return;se
 const stepSel=d=>{if(!em)return;const it=items(),i=it.findIndex(x=>em.k==='r'?x.r===em.o:x.x===em.o);const n=it[i+d];if(n)selectItem(n)};
 $('edPrev').onclick=()=>stepSel(-1);$('edNext').onclick=()=>stepSel(1);
 $('edTask').addEventListener('change',e=>{if(!em||em.k!=='r')return;const t=S.tasks.find(x=>x.id===e.target.value);if(t){em.o.tid=t.id;em.o.nm=t.name;persist();render()}});
-$('edMemo').addEventListener('change',e=>{if(!em)return;em.o.memo=e.target.value.trim();persist();render()});
-$('edRevert').onclick=()=>{if(!em)return;const k=em.k,o=em.o,idx=k==='r'?S.recs.indexOf(o):S.irr.indexOf(o),j=em.snap;restore(j);
-  const arr=k==='r'?S.recs:S.irr,x=items().find(z=>(k==='r'?z.r:z.x)===arr[idx]);if(x)selectItem(x);say('この記録の変更を戻しました')};
-$('edDel').onclick=()=>{if(!em)return;const j=snap(),it=items(),i=it.findIndex(x=>em.k==='r'?x.r===em.o:x.x===em.o),o=em.o;
+/* メモは入力のたびに保存（確定前に閉じても消えない） */
+$('edMemo').addEventListener('input',e=>{if(!em)return;em.o.memo=e.target.value.trim();persist();$('edRevert').disabled=emSig()===em.orig.sig});
+$('edMemo').addEventListener('change',()=>renderEdit());
+/* この記録の変更だけを戻す（ほかの記録には触らない） */
+$('edRevert').onclick=()=>{if(!em||!itemValid(em))return;const u=beginUndo(),o=em.o,g=em.orig;
+  if(em.k==='i'){o.t0=g.t0;o.t1=g.t1;o.memo=g.memo}
+  else{o.t=g.t;o.tid=g.tid;o.nm=g.nm;o.memo=g.memo;const i=S.recs.indexOf(o);
+    if(g.prev&&S.recs.includes(g.prev))g.prev.t=g.prevT;else if(!g.prev&&i===0)S.start=g.start;
+    for(const [z,t1] of g.irrT1)if(S.irr.includes(z))z.t1=t1}
+  sortAll();persist();const x=itemOf(em);if(x){selectItem(x);em.orig.sig=emSig()}else render();undoable('この記録の変更を戻しました',u)};
+$('edDel').onclick=()=>{if(!em)return;const u=beginUndo(),it=items(),i=it.findIndex(x=>em.k==='r'?x.r===em.o:x.x===em.o),o=em.o;
   if(em.k==='i')S.irr.splice(S.irr.indexOf(o),1);else{const wasLast=o===S.recs[S.recs.length-1];S.recs.splice(S.recs.indexOf(o),1);if(wasLast)S.cur={c:o.c,p:o.p}}
-  em=null;persist();const it2=items();if(it2.length)selectItem(it2[Math.min(i,it2.length-1)],true);else render();say('削除しました',j)};
+  em=null;persist();const it2=items();if(it2.length)selectItem(it2[Math.min(i,it2.length-1)],true);else render();undoable('削除しました',u)};
 $('list').addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;const x=items()[+li.dataset.n];if(x){selectItem(x);if(matchMedia('(max-width:959px) and (orientation:portrait)').matches)window.scrollTo({top:0,behavior:'smooth'})}});
 
 /* ---- 表示 ---- */
@@ -896,7 +963,7 @@ const renderEdit=()=>{if(tab!=='edit')return;const it=items();$('edBox').hidden=
     $('edTask').hidden=em.k!=='r';
     if(em.k==='r'&&document.activeElement!==$('edTask')){$('edTask').innerHTML=S.tasks.map(t=>`<option value="${esc(t.id)}">${esc(t.name||'（無名）')}</option>`).join('')+(S.tasks.some(t=>t.id===em.o.tid)?'':`<option value="${esc(em.o.tid)}">${esc(em.o.nm)}（削除済み）</option>`);$('edTask').value=em.o.tid}
     if(document.activeElement!==$('edMemo'))$('edMemo').value=em.o.memo||'';
-    $('edRevert').disabled=em.snap===snap();$('edRep').setAttribute('aria-pressed',rep);$('edRep').classList.toggle('pri',rep)}
+    $('edRevert').disabled=emSig()===em.orig.sig;$('edRep').setAttribute('aria-pressed',rep);$('edRep').classList.toggle('pri',rep)}
   else $('edBox').hidden=true;
   $('list').innerHTML=it.map((x,n)=>{const on=em&&(em.k==='r'?x.r===em.o:x.x===em.o);
     return x.k==='r'?`<li data-n="${n}" class="${on?'on':''}"><span class="n num">${x.i+1}</span><span class="nm"><span class="sw" style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${colorOf(x.r.tid)};margin-right:6px"></span>${esc(tname(x.r))}<small>${x.c}周${x.r.memo?'・'+esc(x.r.memo):''}</small></span><span class="lp num">${fmt(x.lap)}</span><span class="d num">${x.ov>0?'⚠':''}${x.dur.toFixed(2)}</span></li>`
@@ -943,35 +1010,45 @@ const renderTasks=()=>{if(!S){$('tasks').innerHTML='';return}
     return `<div class="task"><div class="tp"><span class="sw" style="background:${colorOf(t.id)}"></span><input type="text" data-i="${i}" value="${esc(t.name)}" aria-label="作業${i+1}の名前"><button class="ic ghost" data-up="${i}" aria-label="上へ" ${i?'':'disabled'}>${ico('up')}</button><button class="ic ghost" data-del="${i}" aria-label="削除">${ico('trash')}</button></div>
      <div class="rule">${ico('loop')}<span class="stepper"><button data-dec="${i}" aria-label="減らす" ${t.every<=1?'disabled':''}>${ico('minus')}</button><b>${t.every===1?'毎回':t.every+'回に1回'}</b><button data-inc="${i}" aria-label="増やす" ${t.every>=MAXN?'disabled':''}>${ico('plus')}</button></span>${offs}</div></div>`}).join('');
   renderPreview();renderTpl()};
-const afterRule=()=>{S.cur=norm(S.cur);persist();render();renderTasks()};
+/* 「次の作業」は作業そのもので覚えておき、並べ替え・削除・ループ変更のあとも同じ作業を指すようにする */
+const curTaskId=()=>{const c=norm(S.cur),t=seqOf(c.c)[c.p];return t?t.id:null};
+const keepNext=(id,c)=>{const cc=c??norm(S.cur).c;if(id){for(let k=cc;k<cc+60;k++){const p=seqOf(k).findIndex(t=>t.id===id);if(p>=0){S.cur={c:k,p};return}}}S.cur=norm({c:cc,p:Math.min(S.cur.p,Math.max(0,seqOf(cc).length-1))})};
+let nextId=null;
+const afterRule=()=>{keepNext(nextId);nextId=null;persist();render();renderTasks()};
 $('tasks').addEventListener('input',e=>{const i=e.target.dataset.i;if(i==null)return;S.tasks[+i].name=e.target.value;persist();renderRec();renderTL();renderPreview()});
-$('tasks').addEventListener('change',e=>{const i=e.target.dataset.offn;if(i==null)return;const t=S.tasks[+i];t.off=Math.min(Math.max(1,parseInt(e.target.value,10)||1),t.every);afterRule()});
-$('tasks').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+/* 名前を空のまま確定したら、番号つきの名前を入れる */
+$('tasks').addEventListener('focusout',e=>{const i=e.target.dataset.i;if(i==null)return;const t=S.tasks[+i];if(t&&!t.name.trim()){t.name='作業'+(+i+1);e.target.value=t.name;persist();render();renderPreview()}});
+$('tasks').addEventListener('change',e=>{const i=e.target.dataset.offn;if(i==null)return;nextId=curTaskId();const t=S.tasks[+i];t.off=Math.min(Math.max(1,parseInt(e.target.value,10)||1),t.every);afterRule()});
+$('tasks').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;nextId=curTaskId();
   if(d.up){const i=+d.up;[S.tasks[i-1],S.tasks[i]]=[S.tasks[i],S.tasks[i-1]]}
-  else if(d.del){const j=snap(),nm=S.tasks[+d.del].name;S.tasks.splice(+d.del,1);afterRule();say('「'+nm+'」を削除しました',j);return}
+  else if(d.del){const u=beginUndo(),nm=S.tasks[+d.del].name,gone=S.tasks[+d.del].id;S.tasks.splice(+d.del,1);if(nextId===gone)nextId=null;afterRule();undoable('「'+nm+'」を削除しました',u);return}
   else if(d.dec){const t=S.tasks[+d.dec];t.every=Math.max(1,t.every-1);if(t.off>t.every)t.off=t.every}
   else if(d.inc){const t=S.tasks[+d.inc];t.every=Math.min(MAXN,t.every+1)}else if(d.of){S.tasks[+d.of].off=+d.v}else return;afterRule()});
-$('addTask').onclick=()=>{if(!S)return;S.tasks.push({id:uid(),name:'作業'+(S.tasks.length+1),every:1,off:1});afterRule();const ins=$('tasks').querySelectorAll('input[type=text]');const l=ins[ins.length-1];if(l){l.focus();l.select()}};
+$('addTask').onclick=()=>{if(!S)return;nextId=curTaskId();S.tasks.push({id:uid(),name:'作業'+(S.tasks.length+1),every:1,off:1});afterRule();const ins=$('tasks').querySelectorAll('input[type=text]');const l=ins[ins.length-1];if(l){l.focus();l.select()}};
 const renderTpl=()=>{$('tplSel').innerHTML=templates.length?templates.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}（${t.tasks.length}個）</option>`).join(''):'<option value="">保存したテンプレートはありません</option>';$('tplLoad').disabled=$('tplDel').disabled=!templates.length};
 $('tplSave').onclick=async()=>{if(!S||!S.tasks.length)return say('作業がありません');const name=$('tplName').value.trim()||S.tasks.map(t=>t.name).slice(0,2).join('・')+'…';
   const ex=templates.find(t=>t.name===name),t={id:ex?ex.id:uid(),name,tasks:S.tasks.map(x=>({name:x.name,every:x.every,off:x.off}))};if(ex)Object.assign(ex,t);else templates.push(t);$('tplName').value='';renderTpl();await putT(t);say('テンプレート「'+name+'」を保存しました')};
-$('tplLoad').onclick=()=>{const t=templates.find(x=>x.id===$('tplSel').value);if(!t||!S)return;S.tasks=t.tasks.map(x=>({id:uid(),...x}));S.cur=norm({c:norm(S.cur).c,p:0});afterRule();say('「'+t.name+'」を読み込みました')};
+/* 同じ名前の作業は今の作業を引き継ぐ（記録とのつながりを切らない） */
+$('tplLoad').onclick=()=>{const t=templates.find(x=>x.id===$('tplSel').value);if(!t||!S)return;const u=beginUndo();nextId=curTaskId();
+  S.tasks=t.tasks.map(x=>{const old=S.tasks.find(k=>k.name===x.name);return{...x,id:old?old.id:uid()}});afterRule();undoable('「'+t.name+'」を読み込みました',u)};
 let tplArm=false;$('tplDel').onclick=async()=>{const id=$('tplSel').value;if(!id)return;if(!tplArm){tplArm=true;$('tplDel').classList.add('arm');setTimeout(()=>{tplArm=false;$('tplDel').classList.remove('arm')},3000);return say('もう一度押すと削除')}
   tplArm=false;$('tplDel').classList.remove('arm');templates=templates.filter(x=>x.id!==id);await delTpl(id);renderTpl();say('削除しました')};
 
 /* ---- 記録の軸 ---- */
 const switchTrack=(id,quiet)=>{if(!S||id===S.tk)return;syncTrackOf(S);const t=S.tracks.find(x=>x.id===id);if(!t)return;
-  S.tk=id;for(const f of TF)S[f]=t[f];sel=null;rep=false;okInfo=null;em=null;hideMemoBar();persist();if(tab==='edit'&&items().length)selectItem(lastItem(),true);render();if(!quiet)say('軸「'+t.name+'」に切り替えました')};
+  S.tk=id;for(const f of TF)S[f]=t[f];sel=null;rep=false;okInfo=null;em=null;hideMemoBar();memoTarget=null;persist();if(tab==='edit'&&items().length)selectItem(lastItem(),true);render();if(!quiet)say('軸「'+t.name+'」に切り替えました')};
 let axArm=null,axT;
 const renderAx=()=>{syncTrackOf(S);$('axList').innerHTML=S.tracks.map(t=>`<li class="${t.id===S.tk?'on':''}"><button class="ln" data-sw="${esc(t.id)}"><span>${esc(t.name)}<small>${t.recs.length}件・作業${t.tasks.length}個</small></span></button><button class="ic" data-rn="${esc(t.id)}" aria-label="名前変更">${ico('edit')}</button>${S.tracks.length>1?`<button class="${axArm===t.id?'arm':'ic'}" data-rm="${esc(t.id)}" aria-label="削除">${ico('trash')}${axArm===t.id?'削除':''}</button>`:''}</li>`).join('')};
 $('ttl').onclick=()=>{if(!S)return say('先に動画を選んでください');renderAx();openOv('ovAxis')};
-$('axAdd').onclick=()=>{if(!S)return;syncTrackOf(S);const name=$('axName').value.trim()||('軸'+(S.tracks.length+1));
+/* 軸の名前が重ならないようにする */
+const uniqAx=(name,self)=>{let n=name,k=2;while(S.tracks.some(t=>t!==self&&t.name===n))n=name+k++;return n};
+$('axAdd').onclick=()=>{if(!S)return;syncTrackOf(S);const name=uniqAx($('axName').value.trim()||('軸'+(S.tracks.length+1)));
   const t={id:uid(),name,tasks:S.tasks.map(k=>({...k,id:uid()})),recs:[],irr:[],irrOpen:null,cur:{c:1,p:0}};S.tracks.push(t);$('axName').value='';switchTrack(t.id,true);renderAx();say('軸「'+name+'」を追加しました。作業はメニューの「作業とループの設定」で変えられます')};
 $('axName').addEventListener('keydown',e=>{if(e.key==='Enter')$('axAdd').click()});
 $('axList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.sw){switchTrack(d.sw);closeOv($('ovAxis'))}
   else if(d.rn){const t=S.tracks.find(x=>x.id===d.rn),li=b.closest('li');li.querySelector('.ln').outerHTML=`<input type="text" value="${esc(t.name)}" style="flex:1">`;const inp=li.querySelector('input');inp.focus();inp.select();
-    const done=()=>{t.name=inp.value.trim()||t.name;persist();renderAx();renderTop();renderRec()};inp.addEventListener('blur',done);inp.addEventListener('keydown',k=>{if(k.key==='Enter')inp.blur()})}
+    const done=()=>{t.name=uniqAx(inp.value.trim()||t.name,t);persist();renderAx();renderTop();renderRec()};inp.addEventListener('blur',done);inp.addEventListener('keydown',k=>{if(k.key==='Enter')inp.blur()})}
   else if(d.rm){if(axArm!==d.rm){axArm=d.rm;renderAx();clearTimeout(axT);axT=setTimeout(()=>{axArm=null;renderAx()},3000);return}
     clearTimeout(axT);axArm=null;const i=S.tracks.findIndex(x=>x.id===d.rm),nm=S.tracks[i].name;if(d.rm===S.tk)switchTrack(S.tracks[i===0?1:0].id,true);
     S.tracks.splice(S.tracks.findIndex(x=>x.id===d.rm),1);persist();render();renderAx();say('軸「'+nm+'」を削除しました')}});
@@ -980,7 +1057,7 @@ $('axList').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 let libArm=null,libT;
 const renderLib=()=>{const list=[...sessions].sort((a,b)=>b.created-a.created);
   $('lib').innerHTML=list.length?list.map(s=>`<li class="${S&&s.id===S.id?'on':''}"><button class="ln" data-open="${esc(s.id)}">${ico(s.hasVideo?'film':'set')}<span>${esc(s.name)}<small>${new Date(s.created).toLocaleDateString('ja-JP')}・${totalRecs(s)}件${s.tracks&&s.tracks.length>1?'・軸'+s.tracks.length:''}${s.hasVideo?'':'・動画なし'}</small></span></button><button class="ic" data-ren="${esc(s.id)}" aria-label="名前変更">${ico('edit')}</button><button class="${libArm===s.id?'arm':'ic'}" data-rm="${esc(s.id)}" aria-label="削除">${ico('trash')}${libArm===s.id?'削除':''}</button></li>`).join(''):'<li class="none" style="display:block">まだありません</li>'};
-const openSession=async s=>{flush();okInfo=null;em=null;S=fix(s);S.cur=norm(S.cur||{c:1,p:0});render();showVideo(s.hasVideo?await getV(s.id):null);render();ls.set('timestudy-last',s.id)};
+const openSession=async s=>{flush();okInfo=null;em=null;hideMemoBar();memoTarget=null;recPos=null;S=fix(s);S.cur=norm(S.cur||{c:1,p:0});render();showVideo(s.hasVideo?await getV(s.id):null);render();ls.set('timestudy-last',s.id)};
 $('lib').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.open){const s=sessions.find(x=>x.id===d.open);if(s&&s!==S){v.pause();await openSession(s)}closeOv($('ovLib'))}
   else if(d.ren){const s=sessions.find(x=>x.id===d.ren),li=b.closest('li');li.querySelector('.ln').outerHTML=`<input type="text" value="${esc(s.name)}" style="flex:1">`;const inp=li.querySelector('input');inp.focus();inp.select();
@@ -989,7 +1066,7 @@ $('lib').addEventListener('click',async e=>{const b=e.target.closest('button');i
     clearTimeout(libT);libArm=null;sessions=sessions.filter(x=>x.id!==d.rm);await delS(d.rm);await delV(d.rm);if(S&&S.id===d.rm){S=null;em=null;showVideo(null);render()}renderLib();say('削除しました')}});
 
 /* ---- 読み込み ---- */
-const finishImport=async ns=>{flush();okInfo=null;em=null;sessions.push(ns);S=ns;await putS(ns);ls.set('timestudy-last',ns.id);showVideo(null);render();closeOv($('ovLib'));closeOv($('ovMenu'));
+const finishImport=async ns=>{flush();okInfo=null;em=null;hideMemoBar();memoTarget=null;recPos=null;sessions.push(ns);S=ns;await putS(ns);ls.set('timestudy-last',ns.id);showVideo(null);render();closeOv($('ovLib'));closeOv($('ovMenu'));
   say(`${totalRecs(ns)}件の記録を読み込みました${ns.tracks.length>1?'（軸'+ns.tracks.length+'つ）':''}。動画を選ぶと続きから記録できます`)};
 $('fileImp').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const label=f.name.replace(/\.[^.]+$/,'').replace(/_観測$/,'');
@@ -1019,6 +1096,7 @@ $('xlsx').onclick=async()=>{if(!S||!items().length){say('まだ記録があり�
   await getDl();if(!canSave()){$('noDl').hidden=false;return openCopy()}
   expExt=typeof XLSX==='undefined'?'csv':'xlsx';
   $('expName').value=S.expName||(safeName(S.name)||'作業時間観測')+'_観測';$('expExt').textContent='.'+expExt;syncTrackOf(S);
+  $('expWarn').hidden=!S.irrOpen;
   $('expWhat').textContent=expExt==='csv'?'今の軸の記録だけをCSVで保存します（xlsxを作る機能を読み込めなかったため）':S.tracks.length>1?`軸${S.tracks.length}つ分の「記録」「集計」「周ごと」と「設定」シート`:'「記録」「作業別集計」「周ごと」「設定」の4シート';
   openOv('ovExp');setTimeout(()=>{const i=$('expName');i.focus();i.setSelectionRange(0,i.value.length)},50)};
 $('expName').addEventListener('keydown',e=>{if(e.key==='Enter')$('expGo').click()});
@@ -1035,15 +1113,27 @@ const cmpChips=()=>{const ch=S.tasks.map(t=>({k:t.id,n:t.name||'（無名）',c:
   $('cmpChips').innerHTML=ch.map(x=>`<button data-k="${esc(x.k)}" aria-pressed="${cmp.k===x.k}"><span style="width:10px;height:10px;border-radius:3px;background:${x.col}"></span>${esc(x.n)} <span class="num">${x.c}</span></button>`).join('')+(ic?`<button class="irrc" data-k="irr" aria-pressed="${cmp.k==='irr'}">${IRR} <span class="num">${ic}</span></button>`:'')
     +`<span class="sep"></span><button data-mode="all" aria-pressed="${cmp.mode==='all'}">全部</button><button data-mode="fs" aria-pressed="${cmp.mode==='fs'}">最速と最遅</button>`};
 const cmpStop=()=>{cmp.playing=false;cancelAnimationFrame(cmp.raf);for(const t of cmp.tiles)t.v.pause();$('cmpPlay').innerHTML=ico('play')};
-const cmpClose=()=>{cmpStop();for(const t of cmp.tiles){t.v.removeAttribute('src');t.v.load()}cmp.tiles=[];$('cmpGrid').innerHTML=''};
+/* 動画の枠は使い回す（作業を切り替えても読み込み直さないので暗転しない）。タブを離れるときだけ手放す */
+const cmpPool=[];
+const cmpClose=()=>{cmpStop();for(const v2 of cmpPool){v2.pause();v2.removeAttribute('src');v2.load()}cmpPool.length=0;cmp.tiles=[];$('cmpGrid').innerHTML=''};
 const cmpLabel=()=>{$('cmpOff').textContent='+'+cmp.o.toFixed(2)+'秒';$('cmpRange').value=cmp.o;for(const t of cmp.tiles){const f=t.a+cmp.o>=t.b-0.005;t.el.classList.toggle('done',f);t.el.querySelector('.fin').hidden=!f}};
 const cmpSet=o=>{cmp.o=Math.min(Math.max(0,o),cmp.max);for(const t of cmp.tiles)if(t.v.readyState>=1)t.v.currentTime=Math.min(t.a+cmp.o,t.b);cmpLabel()};
-const cmpBuild=()=>{cmpStop();for(const t of cmp.tiles){t.v.removeAttribute('src');t.v.load()}let segs=cmpSegs(cmp.k);cmpChips();
+const cmpBuild=()=>{cmpStop();let segs=cmpSegs(cmp.k);cmpChips();
   if(!segs.length||!url){cmp.tiles=[];$('cmpGrid').innerHTML=`<p class="none" style="grid-column:1/-1">${url?'記録がありません':'動画を選ぶと比較できます'}</p>`;return}
   const ds=segs.map(s=>s.d),mn=Math.min(...ds),mx=Math.max(...ds);
   if(cmp.mode==='fs'&&segs.length>2){const f=segs.find(s=>s.d===mn),w=segs.find(s=>s.d===mx);segs=f===w?[f]:[f,w]}
-  $('cmpGrid').innerHTML=segs.map((s,i)=>`<div class="tile${cmp.mode==='fs'?' big':''}"><video muted playsinline preload="auto"></video>${segs.length>1&&mn!==mx?(s.d===mn?'<span class="bd fast">最速</span>':s.d===mx?'<span class="bd slow">最遅</span>':''):''}<span class="fin" hidden>終わり</span><div class="tl2"><span>${esc(s.lab)}${s.memo?'・'+esc(s.memo):''}</span><span><b class="num">${s.d.toFixed(2)}</b>秒${s.ov>0?'（⚠除く）':''}</span></div></div>`).join('');
-  cmp.tiles=[...$('cmpGrid').querySelectorAll('.tile')].map((el,i)=>{const v2=el.querySelector('video'),s=segs[i];v2.src=url;v2.playbackRate=cmp.rate;v2.addEventListener('loadedmetadata',()=>{v2.currentTime=Math.min(s.a+cmp.o,s.b)},{once:true});return{el,v:v2,a:s.a,b:s.b}});
+  const grid=$('cmpGrid'),frag=document.createDocumentFragment();
+  cmp.tiles=segs.map((s,i)=>{let v2=cmpPool[i];
+    if(!v2){v2=document.createElement('video');v2.muted=true;v2.playsInline=true;v2.setAttribute('playsinline','');v2.preload='auto';cmpPool.push(v2)}
+    if(v2.getAttribute('src')!==url){v2.src=url}
+    v2.pause();v2.playbackRate=cmp.rate;
+    const el=document.createElement('div');el.className='tile'+(cmp.mode==='fs'?' big':'');el.append(v2);
+    el.insertAdjacentHTML('beforeend',`${segs.length>1&&mn!==mx?(s.d===mn?'<span class="bd fast">最速</span>':s.d===mx?'<span class="bd slow">最遅</span>':''):''}<span class="fin" hidden>終わり</span><div class="tl2"><span>${esc(s.lab)}${s.memo?'・'+esc(s.memo):''}</span><span><b class="num">${s.d.toFixed(2)}</b>秒${s.ov>0?'（⚠除く）':''}</span></div>`);
+    frag.append(el);
+    if(v2.readyState>=1)v2.currentTime=Math.min(s.a,s.b);else v2.addEventListener('loadedmetadata',()=>{const t=cmp.tiles.find(z=>z.v===v2);if(t)v2.currentTime=Math.min(t.a+cmp.o,t.b)},{once:true});
+    return{el,v:v2,a:s.a,b:s.b}});
+  for(let i=segs.length;i<cmpPool.length;i++)cmpPool[i].pause();
+  grid.replaceChildren(frag);
   cmp.max=Math.max(...cmp.tiles.map(t=>t.b-t.a));$('cmpRange').max=r2(cmp.max);cmpSet(0)};
 const cmpTick=()=>{if(!cmp.playing)return;const now=performance.now();
   if(cmp.hold){if(now<cmp.hold){cmp.raf=requestAnimationFrame(cmpTick);return}cmp.hold=0;cmpSet(0);cmp.o0=0;cmp.t0=now;for(const t of cmp.tiles)t.v.play().catch(()=>{})}
@@ -1070,7 +1160,7 @@ showStep();render();
 window.addEventListener('resize',()=>renderTL());
 (async()=>{db=await openDB();if(!db){say('このブラウザでは保存できません');return}
   sessions=await allS()||[];templates=await allT()||[];const lastId=ls.get('timestudy-last');
-  const s=sessions.find(x=>x.id===lastId)||[...sessions].sort((a,b)=>b.updated-a.updated)[0];if(s)await openSession(s)})();
+  const s=sessions.find(x=>x.id===lastId)||[...sessions].sort((a,b)=>b.updated-a.updated)[0];if(s){await openSession(s);const lt=ls.get('ts2-tab');if(lt&&lt!=='rec'&&['edit','stats','cmp'].includes(lt))setTab(lt)}})();
 
 }
 </script>

@@ -1,7 +1,7 @@
 /* オフラインでも開けるようにする仕組み。
    ページ本体はネット優先（つながれば常に最新）、つながらないときは保存しておいた版を使う。
    xlsxを作る部品・フォント・アイコンは一度取ったら保存して使い回す。 */
-const CACHE = 'time-study-v1';
+const CACHE = 'time-study-v2';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
 
