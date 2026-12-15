@@ -49,6 +49,14 @@ body.t-stats .stage,body.t-cmp .stage{display:none}
 .empty svg.i{width:36px;height:36px}
 .tnow{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.62);color:#fff;font-size:13px;padding:2px 8px;border-radius:8px;pointer-events:none;display:flex;gap:6px;align-items:center}
 .tnow svg.i{width:13px;height:13px}.tnow small{opacity:.75;font-size:11px}
+@media (orientation:portrait) and (max-height:700px){.vid video{max-height:30vh;max-height:30dvh}}
+/* 再生バー：動画全体。どこを押しても、つかんで動かしてもよい（上下の余白も当たり判定） */
+.sk{position:relative;height:24px;margin:0 0 -2px;touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.skt{position:absolute;left:10px;right:10px;top:9px;height:6px;border-radius:3px;background:var(--line)}
+.skf{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--warn)}
+.sks{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed var(--ink);opacity:.6}
+.skh{position:absolute;top:3px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 3px var(--bg);pointer-events:none;transition:transform .1s}
+.sk.drag .skh{transform:scale(1.35)}
 .ctrl{display:flex;align-items:center;gap:6px;margin-top:6px}
 .ctrl .step{min-width:54px;padding:0 6px;font-size:14px}
 .seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-left:auto}
@@ -61,7 +69,7 @@ body.t-stats .stage,body.t-cmp .stage{display:none}
 .tlbar{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);margin-bottom:2px}
 .tlbar .sp{flex:1}
 .tlbar button{min-height:30px;min-width:34px;padding:0 6px;border-radius:8px;font-size:13px}
-.tl{position:relative;height:46px;overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:10px;background:var(--card);touch-action:pan-x;scrollbar-width:none}
+.tl{position:relative;height:40px;overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:10px;background:var(--card);touch-action:pan-x;scrollbar-width:none}
 .tl::-webkit-scrollbar{display:none}
 body.t-edit .tl{height:78px}
 .tlin{position:relative;height:100%}
@@ -254,8 +262,8 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
   .stage{grid-column:1;grid-row:2;align-self:start;box-shadow:none;padding:4px 0;position:sticky;top:var(--top)}
   main{grid-column:2;grid-row:2;padding:4px 0}
   body.t-stats main,body.t-cmp main{grid-column:1/-1}
-  .vid video{max-height:calc(100dvh - var(--top) - var(--nav) - 120px)}
-  body.t-edit .vid video{max-height:calc(100dvh - var(--top) - var(--nav) - 180px)}
+  .vid video{max-height:calc(100dvh - var(--top) - var(--nav) - 150px)}
+  body.t-edit .vid video{max-height:calc(100dvh - var(--top) - var(--nav) - 210px)}
   body.t-edit .stage{position:sticky}
   .lap{min-height:90px}
   .tabs button{flex-direction:row;gap:6px;font-size:13px}
@@ -316,6 +324,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
   <span class="tnow num" id="tnow" hidden><span id="tRelW" hidden><svg class="i"><use href="#i-flag"/></svg><span id="tRel"></span></span><small id="tAbs"></small></span>
   <div class="empty" id="vempty"><label class="btn"><svg class="i"><use href="#i-film"/></svg><span id="emptyMsg">動画を選ぶ</span><input type="file" id="file" accept="video/*"></label></div>
  </div>
+ <div class="sk" id="sk" hidden role="slider" aria-label="再生位置" tabindex="0"><div class="skt"><div class="skf" id="skf"></div><div class="sks" id="sks" hidden></div></div><div class="skh" id="skh"></div></div>
  <div class="ctrl">
   <button class="ic" id="back" aria-label="戻る"><svg class="i"><use href="#i-back"/></svg></button>
   <button class="step num" id="step" title="移動する幅">1秒</button>
@@ -718,8 +727,8 @@ document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.cl
 /* ---- 動画 ---- */
 let url=null;
 const showVideo=blob=>{if(url)URL.revokeObjectURL(url);url=null;sel=null;rep=false;
-  if(blob){url=URL.createObjectURL(blob);v.src=url;$('vempty').style.display='none';$('vbox').style.minHeight='0';$('tnow').hidden=false}
-  else{v.removeAttribute('src');v.load();$('vempty').style.display='grid';$('vbox').style.minHeight='180px';$('tnow').hidden=true;$('emptyMsg').textContent=S?'この記録の動画を選び直す':'動画を選ぶ'}};
+  if(blob){url=URL.createObjectURL(blob);v.src=url;$('vempty').style.display='none';$('vbox').style.minHeight='0';$('tnow').hidden=false;$('sk').hidden=false}
+  else{v.removeAttribute('src');v.load();$('vempty').style.display='grid';$('vbox').style.minHeight='180px';$('tnow').hidden=true;$('sk').hidden=true;$('emptyMsg').textContent=S?'この記録の動画を選び直す':'動画を選ぶ'}};
 const storeVideo=async f=>{try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
   say('動画を保存中…');try{await putV(S.id,f);S.hasVideo=true;persist();say('動画と記録を保存しました')}catch(e){S.hasVideo=false;say('動画は保存できませんでした（容量不足？）。記録は保存されます')}};
 const startNew=async f=>{if(!f)return;flush();okInfo=null;em=null;hideMemoBar();memoTarget=null;recPos=null;S=fix(newSession(f.name.replace(/\.[^.]+$/,'')));sessions.push(S);showVideo(f);render();await putS(S);ls.set('timestudy-last',S.id);storeVideo(f)};
@@ -756,6 +765,18 @@ v.addEventListener('timeupdate',loopCheck);
 /* ---- タイムラインの帯 ---- */
 let zoom=+(ls.get('ts2-zoom')||40);if(!(zoom>=5&&zoom<=400))zoom=40;
 const ZS=[5,10,20,40,80,160,320];
+/* ---- 再生バー ---- */
+const skPos=()=>{const r=$('sk').getBoundingClientRect();return{l:r.left+10,w:Math.max(1,r.width-20)}};
+const skDraw=()=>{if($('sk').hidden)return;const d=v.duration&&isFinite(v.duration)?v.duration:0,f=d?Math.min(1,(v.currentTime||0)/d):0,w=$('sk').clientWidth-20;
+  $('skf').style.width=(f*100)+'%';$('skh').style.left=(10+f*w)+'px';
+  const st=S&&S.start!=null&&d;$('sks').hidden=!st;if(st)$('sks').style.left=(S.start/d*100)+'%'};
+let skWas=false,skRaf=0,skT=null;
+const skAt=ev=>{const d=v.duration;if(!d||!isFinite(d))return null;const p=skPos();return Math.min(Math.max(0,(ev.clientX-p.l)/p.w),1)*d};
+$('sk').addEventListener('pointerdown',e=>{if(!v.src)return;e.preventDefault();const sk=$('sk');sk.setPointerCapture(e.pointerId);sk.classList.add('drag');skWas=!v.paused;v.pause();
+  const go=ev=>{skT=skAt(ev);if(skT==null)return;if(!skRaf)skRaf=requestAnimationFrame(()=>{skRaf=0;if(skT!=null){v.currentTime=skT;skDraw()}})};go(e);
+  const up=()=>{sk.classList.remove('drag');sk.removeEventListener('pointermove',go);sk.removeEventListener('pointerup',up);sk.removeEventListener('pointercancel',up);if(skWas)v.play().catch(()=>{})};
+  sk.addEventListener('pointermove',go);sk.addEventListener('pointerup',up);sk.addEventListener('pointercancel',up)});
+$('sk').addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();v.pause();seek(e.key==='ArrowLeft'?-1:1)}});
 const vdur=()=>v.duration&&isFinite(v.duration)?v.duration:Math.max(10,(S?lastEnd():0)+5);
 let tlEls=[],phEl=null,hdlEls=[];
 const renderTL=()=>{const tin=$('tlin');tlEls=[];hdlEls=[];
@@ -784,7 +805,7 @@ const tlTime=ev=>{const tl=$('tl'),r=tl.getBoundingClientRect();return Math.max(
 $('tl').addEventListener('click',e=>{if(!S||!v.src||dragging)return;if(e.target.closest('.hdl'))return;
   const b=e.target.closest('.blk,.iblk');
   if(b){const e2=tlEls.find(z=>z.d===b);if(!e2)return;
-    if(tab==='edit'){selectItem(e2.x)}else{v.pause();v.currentTime=e2.x.beg}return}
+    if(tab==='edit'){selectItem(e2.x);return}}
   v.pause();v.currentTime=Math.min(tlTime(e),vdur())});
 /* 端のドラッグ：境目と動画が一緒に動く */
 let dragging=false,dragRaf=0,dragT=null;
@@ -800,6 +821,7 @@ $('tl').addEventListener('pointerdown',e=>{const h=e.target.closest('.hdl');if(!
 /* ---- 毎フレーム ---- */
 const tick=()=>{const t=v.currentTime||0,st=S&&S.start!=null;$('tRelW').hidden=!st;if(st)$('tRel').textContent=fmt(t-S.start);$('tAbs').textContent=(st?'動画 ':'')+fmt(t);
   if(phEl)phEl.style.left=(t*zoom)+'px';
+  skDraw();
   if(!v.paused&&!dragging&&tab!=='cmp')follow(t);
   autoSel(t);
   loopCheck();
