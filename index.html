@@ -115,6 +115,8 @@ h4{font-size:13px;color:var(--sub);font-weight:500;margin:16px 0 6px}
 .which{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .which button{flex:1;border:0;border-radius:0;min-height:40px;font-size:14px;background:var(--card)}
 .which button[aria-pressed=true]{background:var(--ac);color:var(--acInk);font-weight:700}
+.which button{flex-wrap:wrap;align-content:center;column-gap:6px}
+.which button[aria-pressed=true]::after{content:'もう一度押すと移動';display:block;flex-basis:100%;text-align:center;font-size:10px;font-weight:400;opacity:.85;line-height:1.2}
 .nudge{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .nudge button{padding:0 2px;font-size:14px;min-height:48px}
 .info{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px;color:var(--sub)}
@@ -678,7 +680,7 @@ const undoable=(msg,u)=>{undoBusy=false;if(u.g!==undoGen||undoSid!==S.id)undoSta
 const doUndo=()=>{if(!S||undoSid!==S.id||mutGen!==undoGen||!undoStack.length){say('ほかの操作をしたので、元に戻せません');return}
   undoBusy=true;restore(undoStack.pop());undoBusy=false;undoGen=mutGen;say(undoStack.length?'元に戻しました（さらに戻せます）':'元に戻しました',undoStack.length>0)};
 const restore=j=>{okInfo=null;const o=JSON.parse(j);if(o.tk&&o.tk!==S.tk&&S.tracks.some(t=>t.id===o.tk))switchTrack(o.tk,true);delete o.tk;Object.assign(S,o);
-  sel=null;rep=false;if(em&&!itemValid(em)){em=null;const it=items();if(tab==='edit'&&it.length)selectItem(it[it.length-1],true)}persist();render();if($('ovSet').classList.contains('open'))renderTasks()};
+  sel=null;rep=false;if(em&&!itemValid(em)){em=null;const it=items();if(tab==='edit'&&it.length)selectItem(it[it.length-1])}persist();render();if($('ovSet').classList.contains('open'))renderTasks()};
 
 /* ---- シート（Androidの「戻る」で閉じられるように履歴を使う） ---- */
 const useHist=()=>typeof window.claude==='undefined';
@@ -708,7 +710,7 @@ const setTab=t=>{if(t===tab)return;if(tab==='cmp')cmpClose();
   for(const b of document.querySelectorAll('.tabs button'))b.setAttribute('aria-current',b.dataset.tab===t?'page':'false');
   $('pRec').hidden=t!=='rec';$('pEdit').hidden=t!=='edit';$('pStats').hidden=t!=='stats';$('pCmp').hidden=t!=='cmp';
   $('tlbar').hidden=t!=='edit';
-  if(t==='edit'){v.pause();if(!em||!itemValid(em))selectItem(lastItem(),true);else seekBound()}
+  if(t==='edit'){v.pause();if(!em||!itemValid(em))selectItem(lastItem());else render();autoT=-1}
   if(t==='cmp'){v.pause();openCmp()}
   window.scrollTo(0,0);render()};
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.tab)});
@@ -799,6 +801,7 @@ $('tl').addEventListener('pointerdown',e=>{const h=e.target.closest('.hdl');if(!
 const tick=()=>{const t=v.currentTime||0,st=S&&S.start!=null;$('tRelW').hidden=!st;if(st)$('tRel').textContent=fmt(t-S.start);$('tAbs').textContent=(st?'動画 ':'')+fmt(t);
   if(phEl)phEl.style.left=(t*zoom)+'px';
   if(!v.paused&&!dragging&&tab!=='cmp')follow(t);
+  autoSel(t);
   loopCheck();
   if(S&&S.irrOpen)$('irrLbl').textContent='終了 '+Math.max(0,t-S.irrOpen.t0).toFixed(1);
   requestAnimationFrame(tick)};
@@ -900,12 +903,21 @@ const emBound=()=>{const o=em.o,dur=v.duration&&isFinite(v.duration)?v.duration:
   return{t:b,lo,hi,links}};
 const emSig=()=>{if(!em||!itemValid(em))return'';const o=em.o;if(em.k==='i')return JSON.stringify([o.t0,o.t1,o.memo||'']);
   const i=S.recs.indexOf(o);return JSON.stringify([o.t,o.tid,o.memo||'',i>0?S.recs[i-1].t:S.start,S.irr.map(x=>x.t1)])};
-const selectItem=(x,noSeek)=>{if(!x){em=null;render();return}const w=em?em.w:'end',o=x.k==='r'?x.r:x.x;
+const selectItem=(x,seek,auto)=>{if(!x){em=null;render();return}const w=em?em.w:'end',o=x.k==='r'?x.r:x.x;if(!auto)autoT=v.currentTime;
   const i=x.k==='r'?S.recs.indexOf(o):-1,prev=i>0?S.recs[i-1]:null;
   em={k:x.k,o,w,orig:{t:o.t,t0:o.t0,t1:o.t1,tid:o.tid,nm:o.nm,memo:o.memo||'',prev,prevT:prev?prev.t:null,start:S.start,irrT1:S.irr.map(z=>[z,z.t1])}};em.orig.sig=emSig();
   sel={a:x.beg,b:x.end};rep=false;
-  if(v.src&&v.readyState>=1){v.pause();v.currentTime=emBound().t}
+  /* 選んでも動画は今の位置のまま（seek指定のときだけ境目へ飛ぶ） */
+  if(auto){render();return}
+  if(v.src&&v.readyState>=1){v.pause();if(seek)v.currentTime=emBound().t}
   render();follow(emBound().t,true)};
+/* 修正タブでは、再生・移動して動画の位置が変わったら、その位置の作業を自動で選ぶ。
+   選んでいる作業（境目ちょうども含む）の中にいるあいだは切り替えない */
+let autoT=-1,autoAt=0;
+const autoSel=t=>{if(tab!=='edit'||!S||!v.src||dragging)return;const n=Date.now();if(Math.abs(t-autoT)<0.0005||n-autoAt<120)return;autoAt=n;autoT=t;
+  const a=document.activeElement;if(a&&(a.id==='edMemo'||a.tagName==='SELECT'))return;
+  if(em){const m=itemOf(em);if(m&&t>=m.beg-0.005&&t<=m.end+0.005)return}
+  const x=items().find(z=>z.k==='r'&&t>=z.beg&&t<z.end);if(x)selectItem(x,false,true)};
 const seekBound=()=>{if(!em||!v.src)return;v.pause();v.currentTime=emBound().t};
 const emSet=(t,live)=>{if(!em)return;const o=em.o,b=emBound(),eps=0.01;
   /* 範囲の外を指したら端で止める。もう端より外にあるときは、逆向きに動かさない */
@@ -916,7 +928,8 @@ const emSet=(t,live)=>{if(!em)return;const o=em.o,b=emBound(),eps=0.01;
   else{if(em.w==='end')o.t=t;else{const i=S.recs.indexOf(o);if(i>0)S.recs[i-1].t=t;else S.start=t}for(const x of b.links)x.t1=t}
   v.currentTime=t;const m=itemOf(em);if(m)sel={a:m.beg,b:m.end};
   if(live){positionTL();renderEdit()}else{persist();render()}};
-$('edBox').querySelector('.which').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!em)return;em.w=b.dataset.w;seekBound();render()});
+/* 選んでいるほうをもう一度押すと、その境目へ動画を移動。もう一方を押したときは切り替えるだけ */
+$('edBox').querySelector('.which').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!em)return;if(em.w===b.dataset.w){seekBound();follow(emBound().t,true)}else em.w=b.dataset.w;render()});
 $('edBox').querySelector('.nudge').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!em)return;v.pause();emSet(emBound().t+ +b.dataset.n)});
 $('edNow').onclick=()=>{if(!em)return;v.pause();emSet(v.currentTime)};
 $('edRep').onclick=()=>{if(!em||!v.src)return;const m=itemOf(em);if(!m)return;sel={a:m.beg,b:m.end};rep=!rep;if(rep){v.currentTime=m.beg;v.play().catch(()=>{})}else v.pause();renderEdit()};
@@ -935,7 +948,7 @@ $('edRevert').onclick=()=>{if(!em||!itemValid(em))return;const u=beginUndo(),o=e
   sortAll();persist();const x=itemOf(em);if(x){selectItem(x);em.orig.sig=emSig()}else render();undoable('この記録の変更を戻しました',u)};
 $('edDel').onclick=()=>{if(!em)return;const u=beginUndo(),it=items(),i=it.findIndex(x=>em.k==='r'?x.r===em.o:x.x===em.o),o=em.o;
   if(em.k==='i')S.irr.splice(S.irr.indexOf(o),1);else{const wasLast=o===S.recs[S.recs.length-1];S.recs.splice(S.recs.indexOf(o),1);if(wasLast)S.cur={c:o.c,p:o.p}}
-  em=null;persist();const it2=items();if(it2.length)selectItem(it2[Math.min(i,it2.length-1)],true);else render();undoable('削除しました',u)};
+  em=null;persist();const it2=items();if(it2.length)selectItem(it2[Math.min(i,it2.length-1)]);else render();undoable('削除しました',u)};
 $('list').addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;const x=items()[+li.dataset.n];if(x){selectItem(x);if(matchMedia('(max-width:959px) and (orientation:portrait)').matches)window.scrollTo({top:0,behavior:'smooth'})}});
 
 /* ---- 表示 ---- */
@@ -983,7 +996,7 @@ const renderStats=()=>{if(tab!=='stats')return;const box=$('statsBox');if(!S||!i
   const cyc=[...new Set(it.map(x=>x.c))].sort((a,b)=>a-b),cs=cyc.map(c=>({c,w:it.filter(x=>x.c===c&&x.k==='r').reduce((a,x)=>a+x.dur,0),q:it.filter(x=>x.c===c&&x.k==='i').reduce((a,x)=>a+x.dur,0)})),cm=Math.max(...cs.map(z=>z.w+z.q))||1;
   box.insertAdjacentHTML('beforeend',`<div class="card"><div class="hd"><b>周ごとの合計</b><span style="color:var(--sub);font-size:12px">濃い＝作業・橙＝イレギュラー</span></div>${cs.map(z=>`<div style="display:grid;grid-template-columns:3em minmax(0,1fr) 4.2em;gap:6px;align-items:center;margin-top:6px;font-size:13px"><span class="num">${z.c}周</span><span style="display:flex;height:14px;background:var(--card);border-radius:4px;overflow:hidden"><span style="width:${z.w/cm*100}%;background:var(--ac)"></span><span style="width:${z.q/cm*100}%;background:var(--irr)"></span></span><span class="num" style="text-align:right">${(z.w+z.q).toFixed(2)}</span></div>`).join('')}</div>`);
   box._groups=groups};
-$('statsBox').addEventListener('click',e=>{const b=e.target.closest('.dots button');if(!b)return;const g=$('statsBox')._groups[+b.dataset.g],x=g.xs[+b.dataset.k];setTab('edit');selectItem(x)});
+$('statsBox').addEventListener('click',e=>{const b=e.target.closest('.dots button');if(!b)return;const g=$('statsBox')._groups[+b.dataset.g],x=g.xs[+b.dataset.k];setTab('edit');selectItem(x,true)});
 const render=()=>{renderTop();renderRec();renderTL();renderEdit();renderStats();$('csv').value=S?exportRows().map(r=>r.join('\t')).join('\n'):''};
 
 /* ---- キーボード ---- */
@@ -1036,7 +1049,7 @@ let tplArm=false;$('tplDel').onclick=async()=>{const id=$('tplSel').value;if(!id
 
 /* ---- 記録の軸 ---- */
 const switchTrack=(id,quiet)=>{if(!S||id===S.tk)return;syncTrackOf(S);const t=S.tracks.find(x=>x.id===id);if(!t)return;
-  S.tk=id;for(const f of TF)S[f]=t[f];sel=null;rep=false;okInfo=null;em=null;hideMemoBar();memoTarget=null;persist();if(tab==='edit'&&items().length)selectItem(lastItem(),true);render();if(!quiet)say('軸「'+t.name+'」に切り替えました')};
+  S.tk=id;for(const f of TF)S[f]=t[f];sel=null;rep=false;okInfo=null;em=null;hideMemoBar();memoTarget=null;persist();if(tab==='edit'&&items().length)selectItem(lastItem());render();if(!quiet)say('軸「'+t.name+'」に切り替えました')};
 let axArm=null,axT;
 const renderAx=()=>{syncTrackOf(S);$('axList').innerHTML=S.tracks.map(t=>`<li class="${t.id===S.tk?'on':''}"><button class="ln" data-sw="${esc(t.id)}"><span>${esc(t.name)}<small>${t.recs.length}件・作業${t.tasks.length}個</small></span></button><button class="ic" data-rn="${esc(t.id)}" aria-label="名前変更">${ico('edit')}</button>${S.tracks.length>1?`<button class="${axArm===t.id?'arm':'ic'}" data-rm="${esc(t.id)}" aria-label="削除">${ico('trash')}${axArm===t.id?'削除':''}</button>`:''}</li>`).join('')};
 $('ttl').onclick=()=>{if(!S)return say('先に動画を選んでください');renderAx();openOv('ovAxis')};
