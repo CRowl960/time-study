@@ -51,10 +51,10 @@ body.t-stats .stage,body.t-cmp .stage{display:none}
 .tnow svg.i{width:13px;height:13px}.tnow small{opacity:.75;font-size:11px}
 @media (orientation:portrait) and (max-height:700px){.vid video{max-height:30vh;max-height:30dvh}}
 /* 再生バー：タイムラインの上の段。タイムラインと一緒にスクロール・拡大縮小する */
-.rul{position:absolute;left:0;right:0;top:0;height:18px;touch-action:pan-x;cursor:pointer;z-index:2;-webkit-tap-highlight-color:transparent}
+.rul{position:absolute;left:0;right:0;bottom:0;height:18px;touch-action:pan-x;cursor:pointer;z-index:2;-webkit-tap-highlight-color:transparent}
 .rul::before{content:'';position:absolute;left:0;right:0;top:7px;height:4px;border-radius:2px;background:var(--line)}
 .rulf{position:absolute;left:0;top:7px;height:4px;border-radius:2px;background:var(--warn);pointer-events:none}
-.rk{position:absolute;top:-9px;width:36px;height:36px;margin-left:-18px;z-index:6;touch-action:none;cursor:grab;display:flex;align-items:flex-start;justify-content:center;padding-top:9px;box-sizing:border-box}
+.rk{position:absolute;bottom:-9px;width:36px;height:36px;margin-left:-18px;z-index:6;touch-action:none;cursor:grab;display:flex;align-items:flex-end;justify-content:center;padding-bottom:9px;box-sizing:border-box}
 .rk::before{content:'';width:16px;height:16px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--card);transition:transform .1s}
 .rk.drag::before{transform:scale(1.35)}
 .ctrl{display:flex;align-items:center;gap:6px;margin-top:6px}
@@ -72,16 +72,19 @@ body.t-stats .stage,body.t-cmp .stage{display:none}
 .tl{position:relative;height:58px;overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:10px;background:var(--card);touch-action:pan-x;scrollbar-width:none}
 .tl::-webkit-scrollbar{display:none}
 body.t-edit .tl{height:88px}
-.tlin{position:relative;height:100%}
-.blk{position:absolute;top:20px;height:calc(100% - 36px);border-radius:4px;color:#fff;font-size:11px;line-height:1.2;padding:2px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;border:1px solid rgba(0,0,0,.15)}
+.tlin{position:relative;height:100%;margin:0 16px}
+.blk{position:absolute;top:4px;height:calc(100% - 36px);border-radius:4px;color:#fff;font-size:11px;line-height:1.2;padding:2px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;border:1px solid rgba(0,0,0,.15)}
 .blk.sel{outline:3px solid var(--ink);outline-offset:-1px;z-index:2}
-.iblk{position:absolute;bottom:3px;height:10px;border-radius:3px;background:repeating-linear-gradient(135deg,var(--irr) 0 4px,transparent 4px 7px);border:1px solid var(--irr);cursor:pointer}
+.iblk{position:absolute;bottom:20px;height:10px;border-radius:3px;background:repeating-linear-gradient(135deg,var(--irr) 0 4px,transparent 4px 7px);border:1px solid var(--irr);cursor:pointer}
 .iblk.sel{outline:2px solid var(--ink)}
-.ph{position:absolute;top:9px;bottom:0;width:2px;background:var(--warn);pointer-events:none;z-index:3}
-.stm{position:absolute;top:4px;bottom:0;width:0;border-left:2px dashed var(--ink);pointer-events:none;opacity:.6}
-.hdl{position:absolute;top:18px;bottom:0;width:28px;margin-left:-14px;z-index:4;cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center}
+.ph{position:absolute;top:0;bottom:9px;width:2px;background:var(--warn);pointer-events:none;z-index:3}
+.stm{position:absolute;top:0;bottom:4px;width:0;border-left:2px dashed var(--ink);pointer-events:none;opacity:.6}
+.hdl{position:absolute;top:0;bottom:18px;width:28px;margin-left:-14px;z-index:4;cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center}
 .hdl::before{content:'';width:8px;height:60%;border-radius:4px;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
 .hdl.on::before{background:var(--ac)}
+/* 細い区間：見た目の棒は境目ちょうどに置き、つかめる範囲だけ外側へ広げる */
+.hdl.ol{margin-left:-24px;justify-content:flex-end}
+.hdl.or{margin-left:-4px;justify-content:flex-start}
 
 /* タブの中身 */
 main{padding:10px max(2vw,8px) 16px}
@@ -782,7 +785,7 @@ $('tlin').addEventListener('pointerdown',e=>{const k=e.target.closest('.rk');if(
   let moved=false,cancel=false,px=e.clientX,raf=0,edge=0;
   const apply=()=>{raf=0;if(cancel)return;const tl=$('tl'),r=tl.getBoundingClientRect();
     edge=px<r.left+24?-1:px>r.right-24?1:0;if(edge){tl.scrollLeft+=edge*6}
-    v.currentTime=Math.min(Math.max(0,(Math.min(Math.max(px,r.left),r.right)-r.left+tl.scrollLeft)/zoom),vdur());if(edge&&rkDrag)raf=requestAnimationFrame(apply)};
+    v.currentTime=Math.min(Math.max(0,(Math.min(Math.max(px,r.left),r.right)-r.left+tl.scrollLeft-TLX)/zoom),vdur());if(edge&&rkDrag)raf=requestAnimationFrame(apply)};
   const mv=ev=>{const dx=Math.abs(ev.clientX-x0),dy=Math.abs(ev.clientY-y0);
     if(!moved&&(dx>6||dy>6)){moved=true;if(dy>dx*1.5){cancel=true;k.classList.remove('drag');v.currentTime=from;return}}
     if(!moved||cancel)return;px=ev.clientX;if(!raf)raf=requestAnimationFrame(apply)};
@@ -793,7 +796,7 @@ const vdur=()=>v.duration&&isFinite(v.duration)?v.duration:Math.max(10,(S?lastEn
 let tlEls=[],phEl=null,hdlEls=[],rkEl=null,rfEl=null;
 const renderTL=()=>{const tin=$('tlin');tlEls=[];hdlEls=[];
   if(!S){tin.innerHTML='';tin.style.width='100%';return}
-  tin.style.width=Math.max(vdur()*zoom,$('tl').clientWidth)+'px';tin.innerHTML='';
+  tin.style.width=Math.max(vdur()*zoom,$('tl').clientWidth-2*TLX)+'px';tin.innerHTML='';
   const it=items(),frag=document.createDocumentFragment();
   if(S.start!=null){const m=document.createElement('div');m.className='stm';m.style.left=(S.start*zoom)+'px';frag.append(m)}
   for(const x of it){const d=document.createElement('div');
@@ -809,12 +812,13 @@ const positionTL=()=>{const it=items(),map=new Map(it.map(x=>[(x.k==='r'?'r'+x.i
   for(const e of tlEls){const x=map.get(e.d.dataset.key);if(!x)continue;e.d.style.left=(x.beg*zoom)+'px';e.d.style.width=Math.max(2,(x.end-x.beg)*zoom)+'px';
     if(x.k==='r')e.d.title=`${tname(x.r)} ${x.dur.toFixed(2)}秒`}
   if(hdlEls.length&&em&&itemValid(em)){const m=itemOf(em),narrow=(m.end-m.beg)*zoom<34;
-    /* 区間が細いときは、つまみを外側へ少しずらして両方つかめるようにする */
-    for(const h of hdlEls){const x=(h.dataset.w==='beg'?m.beg:m.end)*zoom+(narrow?(h.dataset.w==='beg'?-11:11):0);h.style.left=Math.max(14,x)+'px'}}};
-const follow=(t,force)=>{const tl=$('tl'),x=t*zoom;if(force||x<tl.scrollLeft+20||x>tl.scrollLeft+tl.clientWidth-20)tl.scrollLeft=Math.max(0,x-tl.clientWidth*0.35)};
+    /* つまみの棒はいつも境目ちょうど。区間が細いときは、つかめる範囲だけ外側へずらす */
+    for(const h of hdlEls){const b=h.dataset.w==='beg';h.style.left=((b?m.beg:m.end)*zoom)+'px';h.classList.toggle('ol',narrow&&b);h.classList.toggle('or',narrow&&!b)}}};
+const follow=(t,force)=>{const tl=$('tl'),x=t*zoom+TLX;if(force||x<tl.scrollLeft+20||x>tl.scrollLeft+tl.clientWidth-20)tl.scrollLeft=Math.max(0,x-tl.clientWidth*0.35)};
 $('zIn').onclick=()=>{const i=ZS.indexOf(zoom);zoom=ZS[Math.min(ZS.length-1,(i<0?3:i)+1)];ls.set('ts2-zoom',zoom);renderTL();follow(v.currentTime,true)};
 $('zOut').onclick=()=>{const i=ZS.indexOf(zoom);zoom=ZS[Math.max(0,(i<0?3:i)-1)];ls.set('ts2-zoom',zoom);renderTL();follow(v.currentTime,true)};
-const tlTime=ev=>{const tl=$('tl'),r=tl.getBoundingClientRect();return Math.max(0,(ev.clientX-r.left+tl.scrollLeft)/zoom)};
+const TLX=16;/* タイムラインの左右の余白（0秒の境目のつまみが切れないように） */
+const tlTime=ev=>{const tl=$('tl'),r=tl.getBoundingClientRect();return Math.max(0,(ev.clientX-r.left+tl.scrollLeft-TLX)/zoom)};
 $('tl').addEventListener('click',e=>{if(!S||!v.src||dragging)return;if(e.target.closest('.hdl,.rul,.rk'))return;
   const b=e.target.closest('.blk,.iblk');
   if(b){const e2=tlEls.find(z=>z.d===b);if(!e2)return;
