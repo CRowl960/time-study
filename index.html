@@ -132,6 +132,7 @@ h4{font-size:13px;color:var(--sub);font-weight:500;margin:16px 0 6px}
 .nudge button{padding:0 2px;font-size:14px;min-height:48px}
 .info{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px;color:var(--sub)}
 .info b{color:var(--ink);font-size:16px}.info .c{color:var(--ac)}
+.addIrr{width:100%;margin-bottom:8px;min-height:40px;font-size:14px;color:var(--irr);border-color:var(--irr);background:var(--irrSoft)}
 .ed .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
 .ed .two>*{min-height:40px;font-size:14px}
 .ed input[type=text]{min-height:40px;font-size:15px}
@@ -180,12 +181,17 @@ h4{font-size:13px;color:var(--sub);font-weight:500;margin:16px 0 6px}
 .tile.big{grid-column:1/-1}
 .tile video{display:block;width:100%;height:auto}
 .tile.done::after{content:'';position:absolute;inset:0;background:rgba(0,0,0,.55);pointer-events:none}
-.tile .tl2,.tile .bd,.tile .fin{z-index:1}
+.tile .tl2,.tile .bd,.tile .ib{position:absolute;left:0;right:0;top:0;height:5px;background:rgba(0,0,0,.35);z-index:1;pointer-events:none}
+.tile .ib i{position:absolute;top:0;bottom:0;background:var(--irr)}
+.tile .ib b{position:absolute;top:-2px;bottom:-2px;width:2px;margin-left:-1px;background:#fff}
+.tile.inirr{outline:3px solid var(--irr);outline-offset:-3px}
+.tile .irrNow{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);z-index:1;font-size:12px;font-weight:700;color:#fff;background:var(--irr);padding:1px 8px;border-radius:6px;white-space:nowrap}
+.tile .fin{z-index:1}
 .tile .tl2{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:baseline;gap:6px;padding:3px 6px;background:rgba(0,0,0,.62);color:#fff;font-size:12px}
 .tile .tl2 b{font-size:15px}
-.tile .bd{position:absolute;top:4px;left:4px;font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;color:#fff}
+.tile .bd{position:absolute;top:8px;left:4px;font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;color:#fff}
 .tile .bd.fast{background:var(--ac)}.tile .bd.slow{background:var(--irr)}
-.tile .fin{position:absolute;top:4px;right:4px;font-size:11px;color:#fff;background:rgba(0,0,0,.6);padding:1px 6px;border-radius:6px}
+.tile .fin{position:absolute;top:8px;right:4px;font-size:11px;color:#fff;background:rgba(0,0,0,.6);padding:1px 6px;border-radius:6px}
 .cmpBar{z-index:3;position:sticky;bottom:calc(var(--nav) + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);padding:8px 0;margin-top:10px;display:grid;gap:6px}
 .cmpBar .row{margin:0;flex-wrap:nowrap}
 .cmpBar input[type=range]{flex:1;accent-color:var(--ac);min-height:36px}
@@ -211,7 +217,14 @@ h4{font-size:13px;color:var(--sub);font-weight:500;margin:16px 0 6px}
 .sh .hd{display:flex;align-items:center;gap:8px;position:sticky;top:0;background:var(--bg);padding:12px 0 8px;z-index:2}
 .sh .hd h3{flex:1;margin:0;font-size:18px;display:flex;align-items:center;gap:8px}
 .menu{display:grid;gap:8px}
-.menu button{justify-content:flex-start;min-height:52px;font-size:16px}
+.menu{gap:6px}
+.menu h4{margin:8px 2px 0;font-size:12px;font-weight:700;color:var(--sub)}
+.menu h4:first-child{margin-top:0}
+.menu .mi{justify-content:flex-start;min-height:58px;padding:8px 14px;gap:12px;text-align:left}
+.menu .mi .i{flex:none;width:22px;height:22px;color:var(--ac)}
+.mt{display:flex;flex-direction:column;line-height:1.35;min-width:0}
+.mt b{font-size:16px;font-weight:600}
+.mt small{font-size:12px;color:var(--sub)}
 .hint{font-size:12px;color:var(--sub);margin:10px 0 0;display:flex;gap:6px;align-items:flex-start}
 .hint svg.i{width:16px;height:16px;margin-top:1px}
 .lst{list-style:none;margin:0;padding:0}
@@ -281,8 +294,10 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
 <style>
 /* ===== PC向けの調整（GitHub版だけ）。マウスとキーボードがある広い画面でだけ効く ===== */
 .pcOnly{display:none!important}
+#mOther{display:none}.menu:has(#mInstall:not([hidden])) #mOther{display:block}
 @media (min-width:960px) and (hover:hover) and (pointer:fine){
   .pcOnly{display:flex!important}
+  #mOther{display:block}
   /* 下のタブをヘッダーの中央へ */
   body{padding-bottom:16px!important}
   .tabs{top:0;bottom:auto;left:50%;right:auto;transform:translateX(-50%);width:min(520px,46vw);height:var(--top);border:0!important;border-radius:0!important;background:none;padding:0;z-index:8}
@@ -402,6 +417,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
 
  <!-- 修正 -->
  <section class="pane" id="pEdit" hidden>
+  <button class="addIrr" id="edAddIrr"><svg class="i"><use href="#i-alert"/></svg>今の位置にイレギュラーを追加</button>
   <div class="ed" id="edBox">
    <div class="eh"><svg class="i"><use href="#i-edit"/></svg><b id="edTitle"></b><button class="ic" id="edPrev" aria-label="前の記録"><svg class="i"><use href="#i-l"/></svg></button><button class="ic" id="edNext" aria-label="次の記録"><svg class="i"><use href="#i-r"/></svg></button></div>
    <div class="which" role="group" aria-label="直す境目"><button data-w="beg"><svg class="i"><use href="#i-start"/></svg>始まり</button><button data-w="end" aria-pressed="true"><svg class="i"><use href="#i-end"/></svg>終わり</button></div>
@@ -448,14 +464,18 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
 <!-- メニュー -->
 <div class="ov" id="ovMenu"><div class="sh"><div class="hd"><h3>メニュー</h3><button class="ic ghost" data-close aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
  <div class="menu">
-  <button id="mLib"><svg class="i"><use href="#i-lib"/></svg>保存した動画と記録</button>
-  <button id="mSet"><svg class="i"><use href="#i-set"/></svg>作業とループの設定</button>
-  <button id="mAxis"><svg class="i"><use href="#i-axis"/></svg>記録の軸</button>
-  <button id="mInstall" hidden><svg class="i"><use href="#i-dl"/></svg>アプリとしてインストール</button>
-  <button id="mKeys" class="pcOnly"><svg class="i"><use href="#i-set"/></svg>キーボード操作</button>
-  <label class="btn" style="justify-content:flex-start;min-height:52px"><svg class="i"><use href="#i-film"/></svg>新しい動画で始める<input type="file" id="file2" accept="video/*"></label>
-  <label class="btn" style="justify-content:flex-start;min-height:52px"><svg class="i"><use href="#i-import"/></svg>ファイルから再開（xlsx・CSV）<input type="file" id="fileImp" accept=".xlsx,.xls,.csv,.tsv,.txt"></label>
- </div>
+  <h4>動画と記録</h4>
+  <label class="btn mi"><svg class="i"><use href="#i-film"/></svg><span class="mt"><b>新しい動画で始める</b><small>動画を選んで、新しく記録を始める</small></span><input type="file" id="file2" accept="video/*"></label>
+  <button id="mLib" class="mi"><svg class="i"><use href="#i-lib"/></svg><span class="mt"><b>保存した動画と記録</b><small>前に記録した動画を開く・名前の変更・削除</small></span></button>
+  <label class="btn mi"><svg class="i"><use href="#i-import"/></svg><span class="mt"><b>ファイルから再開</b><small>書き出したxlsx・CSVを読み込んで続きから記録</small></span><input type="file" id="fileImp" accept=".xlsx,.xls,.csv,.tsv,.txt"></label>
+  <button id="mExp" class="mi"><svg class="i"><use href="#i-dl"/></svg><span class="mt"><b>xlsxで書き出す</b><small>記録・作業別集計・周ごとの表をファイルに保存</small></span></button>
+  <h4>この動画の設定</h4>
+  <button id="mSet" class="mi"><svg class="i"><use href="#i-set"/></svg><span class="mt"><b>作業とループの設定</b><small>作業の名前と順番、何周に1回やるか</small></span></button>
+  <button id="mAxis" class="mi"><svg class="i"><use href="#i-axis"/></svg><span class="mt"><b>記録の軸</b><small>同じ動画を、別の作業の分け方でも記録する</small></span></button>
+  <h4 id="mOther">そのほか</h4>
+  <button id="mInstall" class="mi" hidden><svg class="i"><use href="#i-dl"/></svg><span class="mt"><b>アプリとしてインストール</b><small>ホーム画面から開けるようにする（オフラインでも動く）</small></span></button>
+  <button id="mKeys" class="mi pcOnly"><svg class="i"><use href="#i-info"/></svg><span class="mt"><b>キーボード操作</b><small>ショートカットの一覧（?キーでも開く）</small></span></button>
+<!--MENU_EXTRA--> </div>
 </div></div>
 
 <!-- キーボード操作（PC版） -->
@@ -476,6 +496,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
   <span><kbd>←</kbd> <kbd>→</kbd></span><span>境目を1コマ動かす（<kbd>Shift</kbd>で0.1秒）</span>
   <span><kbd>B</kbd> <kbd>E</kbd></span><span>始まり／終わりを選ぶ（もう一度でその位置へ移動）</span>
   <span><kbd>N</kbd></span><span>今の位置にする</span>
+  <span><kbd>I</kbd></span><span>今の位置にイレギュラーを追加</span>
   <span><kbd>Delete</kbd></span><span>選んでいる記録を削除</span>
   <h4>そのほか</h4>
   <span><kbd>1</kbd>〜<kbd>4</kbd></span><span>記録・修正・集計・比較のタブ</span>
@@ -780,6 +801,7 @@ $('menuBtn').onclick=()=>openOv('ovMenu');
 $('mLib').onclick=()=>{closeOv($('ovMenu'));renderLib();openOv('ovLib')};
 $('mSet').onclick=()=>{closeOv($('ovMenu'));if(!S)return say('先に動画を選んでください');renderTasks();openOv('ovSet')};
 $('mAxis').onclick=()=>{closeOv($('ovMenu'));$('ttl').click()};
+$('mExp').onclick=()=>{closeOv($('ovMenu'));if(!S||!items().length)return say('まだ記録がありません');setTab('stats');$('xlsx').click()};
 
 /* ---- タブ ---- */
 let tab='rec',recPos=null;
@@ -1056,6 +1078,16 @@ $('edRevert').onclick=()=>{if(!em||!itemValid(em))return;const u=beginUndo(),o=e
     if(g.prev&&S.recs.includes(g.prev))g.prev.t=g.prevT;else if(!g.prev&&i===0)S.start=g.start;
     for(const [z,t1] of g.irrT1)if(S.irr.includes(z))z.t1=t1}
   sortAll();persist();const x=itemOf(em);if(x){selectItem(x);em.orig.sig=emSig()}else render();undoable('この記録の変更を戻しました',u)};
+/* あとからイレギュラーを足す：今の位置を始まりにして、入っている作業の区間の中に最大1秒で置く。終わりはそのあと合わせる */
+$('edAddIrr').onclick=()=>{if(!ready())return;const t=v.currentTime;sortAll();
+  const r=items().find(x=>x.k==='r'&&t>=x.beg-EPS&&t<x.end-EPS);
+  if(!r){say(S.recs.length&&t>=S.recs[S.recs.length-1].t-EPS?'最後の記録より後は、記録タブのイレギュラーボタンで記録してください':'記録した作業の区間の中で押してください');return}
+  if(S.irr.some(x=>t>=x.t0-EPS&&t<x.t1-EPS)){say('ほかのイレギュラーと重なっています');return}
+  const t0=Math.max(t,r.beg),nx=Math.min(...S.irr.filter(x=>x.t0>=t0-EPS).map(x=>x.t0)),t1=Math.min(t0+1,r.end,nx);
+  if(t1-t0<0.05){say('ここには入れる幅がありません');return}
+  const u=beginUndo(),x={t0,t1,c:r.c,memo:''};S.irr.push(x);sortAll();persist();
+  const it=items().find(z=>z.k==='i'&&z.x===x);selectItem(it);em.w='end';render();
+  undoable('イレギュラーを追加しました。終わりの位置を合わせてください',u)};
 $('edDel').onclick=()=>{if(!em)return;const u=beginUndo(),it=items(),i=it.findIndex(x=>em.k==='r'?x.r===em.o:x.x===em.o),o=em.o;
   if(em.k==='i')S.irr.splice(S.irr.indexOf(o),1);else{const wasLast=o===S.recs[S.recs.length-1];S.recs.splice(S.recs.indexOf(o),1);if(wasLast)S.cur={c:o.c,p:o.p}}
   em=null;persist();const it2=items();if(it2.length)selectItem(it2[Math.min(i,it2.length-1)]);else render();undoable('削除しました',u)};
@@ -1239,7 +1271,8 @@ const cmpStop=()=>{cmp.playing=false;cmp.wait=0;cancelAnimationFrame(cmp.raf);$(
 /* 動画の枠は使い回す（作業を切り替えても読み込み直さないので暗転しない）。タブを離れるときだけ手放す */
 const cmpPool=[];
 const cmpClose=()=>{cmpStop();for(const v2 of cmpPool){v2.pause();v2.removeAttribute('src');v2.load()}cmpPool.length=0;cmp.tiles=[];$('cmpGrid').innerHTML=''};
-const cmpLabel=()=>{$('cmpOff').textContent='+'+cmp.o.toFixed(2)+'秒';$('cmpRange').value=cmp.o;for(const t of cmp.tiles){const f=t.a+cmp.o>=t.b-0.005;t.el.classList.toggle('done',f);t.el.querySelector('.fin').hidden=!f}};
+const cmpLabel=()=>{$('cmpOff').textContent='+'+cmp.o.toFixed(2)+'秒';$('cmpRange').value=cmp.o;for(const t of cmp.tiles){const f=t.a+cmp.o>=t.b-0.005;t.el.classList.toggle('done',f);t.el.querySelector('.fin').hidden=!f;
+  if(t.ir&&t.ir.length){const x=t.a+cmp.o,on=!f&&t.ir.some(r=>x>=r.t0&&x<r.t1);t.el.classList.toggle('inirr',on);t.now.hidden=!on;t.cur.style.left=(Math.min(1,cmp.o/Math.max(t.b-t.a,1e-6))*100)+'%'}}};
 /* 位置合わせ：もうその位置にいる動画は動かさない（動かすと読み直しになって遅れる） */
 const cmpSeek=(t,x)=>{if(t.v.readyState>=1&&Math.abs(t.v.currentTime-x)>0.02)t.v.currentTime=x};
 const cmpSet=o=>{cmp.o=Math.min(Math.max(0,o),cmp.max);for(const t of cmp.tiles)cmpSeek(t,Math.min(t.a+cmp.o,t.b));cmpLabel()};
@@ -1262,11 +1295,14 @@ const cmpBuild=()=>{cmpStop();let segs=cmpSegs(cmp.k);cmpChips();
     if(!v2){v2=document.createElement('video');v2.muted=true;v2.playsInline=true;v2.setAttribute('playsinline','');v2.preload='auto';cmpPool.push(v2)}
     if(v2.getAttribute('src')!==url){v2.src=url}
     v2.pause();v2.playbackRate=cmp.rate;
+    /* この区間に入っているイレギュラー（上の帯に橙で表示し、再生中にその時間になったら枠を橙にする） */
+    const ir=cmp.k==='irr'?[]:S.irr.filter(x=>x.t1>s.a+EPS&&x.t0<s.b-EPS).map(x=>({t0:Math.max(x.t0,s.a),t1:Math.min(x.t1,s.b)})),L=Math.max(s.b-s.a,1e-6);
+    const ib=ir.length?`<div class="ib">${ir.map(x=>`<i style="left:${((x.t0-s.a)/L*100).toFixed(2)}%;width:${((x.t1-x.t0)/L*100).toFixed(2)}%"></i>`).join('')}<b></b></div>`:'';
     const el=document.createElement('div');el.className='tile'+(cmp.mode==='fs'?' big':'');el.append(v2);
-    el.insertAdjacentHTML('beforeend',`${segs.length>1&&mn!==mx?(s.d===mn?'<span class="bd fast">最速</span>':s.d===mx?'<span class="bd slow">最遅</span>':''):''}<span class="fin" hidden>終わり</span><div class="tl2"><span>${esc(s.lab)}${s.memo?'・'+esc(s.memo):''}</span><span><b class="num">${s.d.toFixed(2)}</b>秒${s.ov>0?'（⚠除く）':''}</span></div>`);
+    el.insertAdjacentHTML('beforeend',`${segs.length>1&&mn!==mx?(s.d===mn?'<span class="bd fast">最速</span>':s.d===mx?'<span class="bd slow">最遅</span>':''):''}<span class="fin" hidden>終わり</span><span class="irrNow" hidden>${IRR}中</span>${ib}<div class="tl2"><span>${esc(s.lab)}${s.memo?'・'+esc(s.memo):''}</span><span><b class="num">${s.d.toFixed(2)}</b>秒${s.ov>0?'（⚠除く）':''}</span></div>`);
     frag.append(el);
     if(v2.readyState>=1)v2.currentTime=Math.min(s.a,s.b);else v2.addEventListener('loadedmetadata',()=>{const t=cmp.tiles.find(z=>z.v===v2);if(t)v2.currentTime=Math.min(t.a+cmp.o,t.b)},{once:true});
-    return{el,v:v2,a:s.a,b:s.b}});
+    return{el,v:v2,a:s.a,b:s.b,ir,cur:el.querySelector('.ib b'),now:el.querySelector('.irrNow')}});
   for(let i=segs.length;i<cmpPool.length;i++)cmpPool[i].pause();
   grid.replaceChildren(frag);cmpLayout();
   cmp.max=Math.max(...cmp.tiles.map(t=>t.b-t.a));$('cmpRange').max=r2(cmp.max);cmpSet(0)};
@@ -1331,7 +1367,7 @@ const curTab=()=>(document.body.className.match(/t-(\w+)/)||[])[1];
 const openKeys=()=>{document.querySelectorAll('.ov.open').forEach(o=>o.classList.remove('open'));$('ovKeys').classList.add('open')};
 $('mKeys').addEventListener('click',openKeys);
 /* ボタンにショートカットを表示 */
-for(const[id,k]of[['lap','Space / Enter'],['irrBtn','I'],['undo','Z'],['play','K'],['back','←'],['fwd','→'],['edNow','N'],['edPrev','↑'],['edNext','↓'],['edDel','Delete'],['zIn','Ctrl+ホイール'],['zOut','Ctrl+ホイール']]){
+for(const[id,k]of[['lap','Space / Enter'],['irrBtn','I'],['undo','Z'],['play','K'],['back','←'],['fwd','→'],['edNow','N'],['edPrev','↑'],['edNext','↓'],['edDel','Delete'],['edAddIrr','I'],['zIn','Ctrl+ホイール'],['zOut','Ctrl+ホイール']]){
   const e=$(id);if(e)e.title=(e.getAttribute('aria-label')||e.textContent.trim()).trim()+'（'+k+'）'}
 document.addEventListener('keydown',e=>{
   if(document.querySelector('.ov.open')||e.target.closest('input,textarea,select'))return;
@@ -1346,6 +1382,7 @@ document.addEventListener('keydown',e=>{
     if(k==='b'||k==='B')hit(()=>document.querySelector('#edBox .which [data-w=beg]').click());
     else if(k==='e'||k==='E')hit(()=>document.querySelector('#edBox .which [data-w=end]').click());
     else if(k==='n'||k==='N')hit(()=>$('edNow').click());
+    else if(k==='i'||k==='I')hit(()=>$('edAddIrr').click());
     else if(k==='Delete')hit(()=>$('edDel').click());
   }},true);
 /* タイムライン：ホイールで横スクロール、Ctrl+ホイールで拡大・縮小 */
