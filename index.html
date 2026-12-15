@@ -50,13 +50,13 @@ body.t-stats .stage,body.t-cmp .stage{display:none}
 .tnow{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.62);color:#fff;font-size:13px;padding:2px 8px;border-radius:8px;pointer-events:none;display:flex;gap:6px;align-items:center}
 .tnow svg.i{width:13px;height:13px}.tnow small{opacity:.75;font-size:11px}
 @media (orientation:portrait) and (max-height:700px){.vid video{max-height:30vh;max-height:30dvh}}
-/* 再生バー：動画全体。タイムラインの上の縁に半分重ねる。どこを押しても、つかんで動かしてもよい */
-.sk{position:relative;z-index:6;height:24px;margin:0 0 -12px;touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.skt{position:absolute;left:10px;right:10px;top:9px;height:6px;border-radius:3px;background:var(--line)}
-.skf{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--warn)}
-.sks{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed var(--ink);opacity:.6}
-.skh{position:absolute;top:3px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 3px var(--bg);pointer-events:none;transition:transform .1s}
-.sk.drag .skh{transform:scale(1.35)}
+/* 再生バー：タイムラインの上の段。タイムラインと一緒にスクロール・拡大縮小する */
+.rul{position:absolute;left:0;right:0;top:0;height:18px;touch-action:pan-x;cursor:pointer;z-index:2;-webkit-tap-highlight-color:transparent}
+.rul::before{content:'';position:absolute;left:0;right:0;top:7px;height:4px;border-radius:2px;background:var(--line)}
+.rulf{position:absolute;left:0;top:7px;height:4px;border-radius:2px;background:var(--warn);pointer-events:none}
+.rk{position:absolute;top:-9px;width:36px;height:36px;margin-left:-18px;z-index:6;touch-action:none;cursor:grab;display:flex;align-items:flex-start;justify-content:center;padding-top:9px;box-sizing:border-box}
+.rk::before{content:'';width:16px;height:16px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--card);transition:transform .1s}
+.rk.drag::before{transform:scale(1.35)}
 .ctrl{display:flex;align-items:center;gap:6px;margin-top:6px}
 .ctrl .step{min-width:54px;padding:0 6px;font-size:14px}
 .seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-left:auto}
@@ -69,17 +69,17 @@ body.t-stats .stage,body.t-cmp .stage{display:none}
 .tlbar{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);margin-bottom:2px}
 .tlbar .sp{flex:1}
 .tlbar button{min-height:30px;min-width:34px;padding:0 6px;border-radius:8px;font-size:13px}
-.tl{position:relative;height:52px;padding-top:12px;box-sizing:border-box;overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:10px;background:var(--card);touch-action:pan-x;scrollbar-width:none}
+.tl{position:relative;height:58px;overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:10px;background:var(--card);touch-action:pan-x;scrollbar-width:none}
 .tl::-webkit-scrollbar{display:none}
 body.t-edit .tl{height:88px}
 .tlin{position:relative;height:100%}
-.blk{position:absolute;top:4px;height:calc(100% - 20px);border-radius:4px;color:#fff;font-size:11px;line-height:1.2;padding:2px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;border:1px solid rgba(0,0,0,.15)}
+.blk{position:absolute;top:20px;height:calc(100% - 36px);border-radius:4px;color:#fff;font-size:11px;line-height:1.2;padding:2px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;border:1px solid rgba(0,0,0,.15)}
 .blk.sel{outline:3px solid var(--ink);outline-offset:-1px;z-index:2}
 .iblk{position:absolute;bottom:3px;height:10px;border-radius:3px;background:repeating-linear-gradient(135deg,var(--irr) 0 4px,transparent 4px 7px);border:1px solid var(--irr);cursor:pointer}
 .iblk.sel{outline:2px solid var(--ink)}
-.ph{position:absolute;top:-12px;bottom:0;width:2px;background:var(--warn);pointer-events:none;z-index:3}
-.stm{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed var(--ink);pointer-events:none;opacity:.6}
-.hdl{position:absolute;top:0;bottom:0;width:28px;margin-left:-14px;z-index:4;cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center}
+.ph{position:absolute;top:9px;bottom:0;width:2px;background:var(--warn);pointer-events:none;z-index:3}
+.stm{position:absolute;top:4px;bottom:0;width:0;border-left:2px dashed var(--ink);pointer-events:none;opacity:.6}
+.hdl{position:absolute;top:18px;bottom:0;width:28px;margin-left:-14px;z-index:4;cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center}
 .hdl::before{content:'';width:8px;height:60%;border-radius:4px;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
 .hdl.on::before{background:var(--ac)}
 
@@ -333,8 +333,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
  </div>
  <div class="tlw">
   <div class="tlbar" id="tlbar" hidden><span>タイムライン（端をドラッグで修正）</span><span class="sp"></span><button id="zOut" aria-label="縮小"><svg class="i"><use href="#i-minus"/></svg></button><button id="zIn" aria-label="拡大"><svg class="i"><use href="#i-plus"/></svg></button></div>
-  <div class="sk" id="sk" hidden role="slider" aria-label="再生位置" tabindex="0"><div class="skt"><div class="skf" id="skf"></div><div class="sks" id="sks" hidden></div></div><div class="skh" id="skh"></div></div>
-  <div class="tl" id="tl" aria-label="タイムライン"><div class="tlin" id="tlin"></div></div>
+   <div class="tl" id="tl" aria-label="タイムライン"><div class="tlin" id="tlin"></div></div>
  </div>
 </section>
 
@@ -727,8 +726,8 @@ document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.cl
 /* ---- 動画 ---- */
 let url=null;
 const showVideo=blob=>{if(url)URL.revokeObjectURL(url);url=null;sel=null;rep=false;
-  if(blob){url=URL.createObjectURL(blob);v.src=url;$('vempty').style.display='none';$('vbox').style.minHeight='0';$('tnow').hidden=false;$('sk').hidden=false}
-  else{v.removeAttribute('src');v.load();$('vempty').style.display='grid';$('vbox').style.minHeight='180px';$('tnow').hidden=true;$('sk').hidden=true;$('emptyMsg').textContent=S?'この記録の動画を選び直す':'動画を選ぶ'}};
+  if(blob){url=URL.createObjectURL(blob);v.src=url;$('vempty').style.display='none';$('vbox').style.minHeight='0';$('tnow').hidden=false}
+  else{v.removeAttribute('src');v.load();$('vempty').style.display='grid';$('vbox').style.minHeight='180px';$('tnow').hidden=true;$('emptyMsg').textContent=S?'この記録の動画を選び直す':'動画を選ぶ'}};
 const storeVideo=async f=>{try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
   say('動画を保存中…');try{await putV(S.id,f);S.hasVideo=true;persist();say('動画と記録を保存しました')}catch(e){S.hasVideo=false;say('動画は保存できませんでした（容量不足？）。記録は保存されます')}};
 const startNew=async f=>{if(!f)return;flush();okInfo=null;em=null;hideMemoBar();memoTarget=null;recPos=null;S=fix(newSession(f.name.replace(/\.[^.]+$/,'')));sessions.push(S);showVideo(f);render();await putS(S);ls.set('timestudy-last',S.id);storeVideo(f)};
@@ -765,33 +764,33 @@ v.addEventListener('timeupdate',loopCheck);
 /* ---- タイムラインの帯 ---- */
 let zoom=+(ls.get('ts2-zoom')||40);if(!(zoom>=5&&zoom<=400))zoom=40;
 const ZS=[5,10,20,40,80,160,320];
-/* ---- 再生バー ---- */
-const skPos=()=>{const r=$('sk').getBoundingClientRect();return{l:r.left+10,w:Math.max(1,r.width-20)}};
-const skDraw=()=>{if($('sk').hidden)return;const d=v.duration&&isFinite(v.duration)?v.duration:0,f=d?Math.min(1,(v.currentTime||0)/d):0,w=$('sk').clientWidth-20;
-  $('skf').style.width=(f*100)+'%';$('skh').style.left=(10+f*w)+'px';
-  const st=S&&S.start!=null&&d;$('sks').hidden=!st;if(st)$('sks').style.left=(S.start/d*100)+'%'};
-/* 誤操作対策：
-   ・つまみ（前後22px）をつかんだときだけドラッグで動かせる
-   ・つまみ以外は、指を動かさずに短く押したときだけその位置へ移動（なぞっただけ・縦に動かしたときは何もしない）
-   ・大きく動いたときは「戻す」で前の位置に戻れる */
-let skWas=false,skRaf=0,skT=null;
-const skAt=ev=>{const d=v.duration;if(!d||!isFinite(d))return null;const p=skPos();return Math.min(Math.max(0,(ev.clientX-p.l)/p.w),1)*d};
-const skKnobX=()=>{const r=$('sk').getBoundingClientRect(),h=$('skh');return r.left+parseFloat(h.style.left||'10')};
-const skDone=(from,was)=>{const to=v.currentTime;if(Math.abs(to-from)>=0.5)say('移動しました '+fmt(from)+' → '+fmt(to),()=>{v.pause();v.currentTime=from;if(was)v.play().catch(()=>{})})};
-$('sk').addEventListener('pointerdown',e=>{if(!v.src||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();const sk=$('sk');sk.setPointerCapture(e.pointerId);
-  const from=v.currentTime,was=!v.paused,x0=e.clientX,y0=e.clientY,t0=Date.now(),grab=Math.abs(e.clientX-skKnobX())<=22;let moved=false,cancel=false;
-  if(grab){sk.classList.add('drag');v.pause()}
-  const go=ev=>{if(cancel)return;const dx=Math.abs(ev.clientX-x0),dy=Math.abs(ev.clientY-y0);
-    if(!moved&&(dx>8||dy>8)){moved=true;if(!grab||dy>dx*1.5&&dx<8){cancel=true;if(grab){sk.classList.remove('drag');v.currentTime=from;if(was)v.play().catch(()=>{})}return}}
-    if(!grab||!moved)return;skT=skAt(ev);if(skT==null)return;if(!skRaf)skRaf=requestAnimationFrame(()=>{skRaf=0;if(skT!=null&&!cancel){v.currentTime=skT;skDraw()}})};
-  const up=ev=>{sk.removeEventListener('pointermove',go);sk.removeEventListener('pointerup',up);sk.removeEventListener('pointercancel',up);sk.classList.remove('drag');skT=null;
-    if(cancel||ev.type==='pointercancel')return;
-    if(grab){if(was)v.play().catch(()=>{});skDone(from,was);return}
-    if(!moved&&Date.now()-t0<450){const t=skAt(ev);if(t!=null){v.currentTime=t;skDraw();skDone(from,was)}}};
-  sk.addEventListener('pointermove',go);sk.addEventListener('pointerup',up);sk.addEventListener('pointercancel',up)});
-$('sk').addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();v.pause();seek(e.key==='ArrowLeft'?-1:1)}});
+/* ---- 再生バー（タイムラインの上の段） ----
+   誤操作対策：
+   ・つまみをつかんだときだけドラッグで動かせる（縦に大きく動いたら取り消して元の位置へ）
+   ・つまみ以外の段は、指を動かさずに短く押したときだけその位置へ移動。なぞるとタイムラインのスクロールになる
+   ・0.5秒以上動いたときは「戻す」で前の位置に戻れる */
+const rulDone=(from,was)=>{const to=v.currentTime;if(Math.abs(to-from)>=0.5)say('移動しました '+fmt(from)+' → '+fmt(to),()=>{v.pause();v.currentTime=from;if(was)v.play().catch(()=>{})})};
+$('tlin').addEventListener('pointerdown',e=>{const ru=e.target.closest('.rul');if(!ru||!v.src||(e.pointerType==='mouse'&&e.button!==0))return;
+  const from=v.currentTime,was=!v.paused,x0=e.clientX,y0=e.clientY,t0=Date.now();let moved=false;
+  const mv=ev=>{if(Math.abs(ev.clientX-x0)>8||Math.abs(ev.clientY-y0)>8)moved=true};
+  const up=ev=>{ru.removeEventListener('pointermove',mv);ru.removeEventListener('pointerup',up);ru.removeEventListener('pointercancel',up);
+    if(ev.type==='pointercancel'||moved||Date.now()-t0>=450)return;v.currentTime=Math.min(tlTime(ev),vdur());rulDone(from,was)};
+  ru.addEventListener('pointermove',mv);ru.addEventListener('pointerup',up);ru.addEventListener('pointercancel',up)});
+let rkDrag=false;
+$('tlin').addEventListener('pointerdown',e=>{const k=e.target.closest('.rk');if(!k||!v.src||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();e.stopPropagation();
+  k.setPointerCapture(e.pointerId);k.classList.add('drag');rkDrag=true;const from=v.currentTime,was=!v.paused,x0=e.clientX,y0=e.clientY;v.pause();
+  let moved=false,cancel=false,px=e.clientX,raf=0,edge=0;
+  const apply=()=>{raf=0;if(cancel)return;const tl=$('tl'),r=tl.getBoundingClientRect();
+    edge=px<r.left+24?-1:px>r.right-24?1:0;if(edge){tl.scrollLeft+=edge*6}
+    v.currentTime=Math.min(Math.max(0,(Math.min(Math.max(px,r.left),r.right)-r.left+tl.scrollLeft)/zoom),vdur());if(edge&&rkDrag)raf=requestAnimationFrame(apply)};
+  const mv=ev=>{const dx=Math.abs(ev.clientX-x0),dy=Math.abs(ev.clientY-y0);
+    if(!moved&&(dx>6||dy>6)){moved=true;if(dy>dx*1.5){cancel=true;k.classList.remove('drag');v.currentTime=from;return}}
+    if(!moved||cancel)return;px=ev.clientX;if(!raf)raf=requestAnimationFrame(apply)};
+  const up=ev=>{k.removeEventListener('pointermove',mv);k.removeEventListener('pointerup',up);k.removeEventListener('pointercancel',up);k.classList.remove('drag');rkDrag=false;if(raf){cancelAnimationFrame(raf);raf=0}
+    if(cancel)return;if(ev.type==='pointercancel'){v.currentTime=from;return}if(was)v.play().catch(()=>{});if(moved)rulDone(from,was)};
+  k.addEventListener('pointermove',mv);k.addEventListener('pointerup',up);k.addEventListener('pointercancel',up)});
 const vdur=()=>v.duration&&isFinite(v.duration)?v.duration:Math.max(10,(S?lastEnd():0)+5);
-let tlEls=[],phEl=null,hdlEls=[];
+let tlEls=[],phEl=null,hdlEls=[],rkEl=null,rfEl=null;
 const renderTL=()=>{const tin=$('tlin');tlEls=[];hdlEls=[];
   if(!S){tin.innerHTML='';tin.style.width='100%';return}
   tin.style.width=Math.max(vdur()*zoom,$('tl').clientWidth)+'px';tin.innerHTML='';
@@ -804,6 +803,7 @@ const renderTL=()=>{const tin=$('tlin');tlEls=[];hdlEls=[];
     frag.append(d);tlEls.push({d,x})}
   if(tab==='edit'&&em&&itemValid(em)){for(const w of['beg','end']){const h=document.createElement('div');h.className='hdl'+(em.w===w?' on':'');h.dataset.w=w;h.setAttribute('aria-label',w==='beg'?'始まりの境目':'終わりの境目');frag.append(h);hdlEls.push(h)}}
   phEl=document.createElement('div');phEl.className='ph';frag.append(phEl);
+  if(v.src){const ru=document.createElement('div');ru.className='rul';rfEl=document.createElement('div');rfEl.className='rulf';ru.append(rfEl);rkEl=document.createElement('div');rkEl.className='rk';rkEl.setAttribute('aria-label','再生位置（つかんで動かす）');frag.append(ru,rkEl)}else{rkEl=rfEl=null}
   tin.append(frag);positionTL()};
 const positionTL=()=>{const it=items(),map=new Map(it.map(x=>[(x.k==='r'?'r'+x.i:'i'+x.j),x]));
   for(const e of tlEls){const x=map.get(e.d.dataset.key);if(!x)continue;e.d.style.left=(x.beg*zoom)+'px';e.d.style.width=Math.max(2,(x.end-x.beg)*zoom)+'px';
@@ -815,7 +815,7 @@ const follow=(t,force)=>{const tl=$('tl'),x=t*zoom;if(force||x<tl.scrollLeft+20|
 $('zIn').onclick=()=>{const i=ZS.indexOf(zoom);zoom=ZS[Math.min(ZS.length-1,(i<0?3:i)+1)];ls.set('ts2-zoom',zoom);renderTL();follow(v.currentTime,true)};
 $('zOut').onclick=()=>{const i=ZS.indexOf(zoom);zoom=ZS[Math.max(0,(i<0?3:i)-1)];ls.set('ts2-zoom',zoom);renderTL();follow(v.currentTime,true)};
 const tlTime=ev=>{const tl=$('tl'),r=tl.getBoundingClientRect();return Math.max(0,(ev.clientX-r.left+tl.scrollLeft)/zoom)};
-$('tl').addEventListener('click',e=>{if(!S||!v.src||dragging)return;if(e.target.closest('.hdl'))return;
+$('tl').addEventListener('click',e=>{if(!S||!v.src||dragging)return;if(e.target.closest('.hdl,.rul,.rk'))return;
   const b=e.target.closest('.blk,.iblk');
   if(b){const e2=tlEls.find(z=>z.d===b);if(!e2)return;
     if(tab==='edit'){selectItem(e2.x);return}}
@@ -834,7 +834,7 @@ $('tl').addEventListener('pointerdown',e=>{const h=e.target.closest('.hdl');if(!
 /* ---- 毎フレーム ---- */
 const tick=()=>{const t=v.currentTime||0,st=S&&S.start!=null;$('tRelW').hidden=!st;if(st)$('tRel').textContent=fmt(t-S.start);$('tAbs').textContent=(st?'動画 ':'')+fmt(t);
   if(phEl)phEl.style.left=(t*zoom)+'px';
-  skDraw();
+  if(rkEl){rkEl.style.left=(t*zoom)+'px';rfEl.style.width=(t*zoom)+'px'}
   if(!v.paused&&!dragging&&tab!=='cmp')follow(t);
   autoSel(t);
   loopCheck();
@@ -949,7 +949,7 @@ const selectItem=(x,seek,auto)=>{if(!x){em=null;render();return}const w=em?em.w:
 /* 修正タブでは、再生・移動して動画の位置が変わったら、その位置の作業を自動で選ぶ。
    選んでいる作業（境目ちょうども含む）の中にいるあいだは切り替えない */
 let autoT=-1,autoAt=0;
-const autoSel=t=>{if(tab!=='edit'||!S||!v.src||dragging)return;const n=Date.now();if(Math.abs(t-autoT)<0.0005||n-autoAt<120)return;autoAt=n;autoT=t;
+const autoSel=t=>{if(tab!=='edit'||!S||!v.src||dragging||rkDrag)return;const n=Date.now();if(Math.abs(t-autoT)<0.0005||n-autoAt<120)return;autoAt=n;autoT=t;
   const a=document.activeElement;if(a&&(a.id==='edMemo'||a.tagName==='SELECT'))return;
   if(em){const m=itemOf(em);if(m&&t>=m.beg-0.005&&t<=m.end+0.005)return}
   const x=items().find(z=>z.k==='r'&&t>=z.beg&&t<z.end);if(x)selectItem(x,false,true)};
