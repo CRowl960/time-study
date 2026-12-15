@@ -77,6 +77,7 @@ body.t-edit .tl{height:88px}
 .blk.sel{outline:3px solid var(--ink);outline-offset:-1px;z-index:2}
 .iblk{position:absolute;bottom:20px;height:10px;border-radius:3px;background:repeating-linear-gradient(135deg,var(--irr) 0 4px,transparent 4px 7px);border:1px solid var(--irr);cursor:pointer}
 .iblk.sel{outline:2px solid var(--ink)}
+.pbd{position:absolute;top:0;bottom:18px;width:0;border-left:2px dashed var(--sub);z-index:1;pointer-events:none;font-size:10px;line-height:1;color:var(--sub);padding-left:3px}
 .ph{position:absolute;top:0;bottom:9px;width:2px;background:var(--warn);pointer-events:none;z-index:3}
 .stm{position:absolute;top:0;bottom:4px;width:0;border-left:2px dashed var(--ink);pointer-events:none;opacity:.6}
 .hdl{position:absolute;top:0;bottom:18px;width:28px;margin-left:-14px;z-index:4;cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center}
@@ -218,6 +219,10 @@ h4{font-size:13px;color:var(--sub);font-weight:500;margin:16px 0 6px}
 .sh .hd h3{flex:1;margin:0;font-size:18px;display:flex;align-items:center;gap:8px}
 .menu{display:grid;gap:8px}
 .menu{gap:6px}
+#mergeList button.arm{background:var(--warn);color:#fff;border-color:var(--warn)}
+h4.sub{margin:14px 0 4px;font-size:14px}
+#partList .ln,#mergeList .ln{display:flex;gap:10px;align-items:center;flex:1;min-width:0}
+#partList small,#mergeList small{display:block;color:var(--sub);font-size:12px}
 .menu h4{margin:8px 2px 0;font-size:12px;font-weight:700;color:var(--sub)}
 .menu h4:first-child{margin-top:0}
 .menu .mi{justify-content:flex-start;min-height:58px;padding:8px 14px;gap:12px;text-align:left}
@@ -471,11 +476,22 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
   <button id="mExp" class="mi"><svg class="i"><use href="#i-dl"/></svg><span class="mt"><b>xlsxで書き出す</b><small>記録・作業別集計・周ごとの表をファイルに保存</small></span></button>
   <h4>この動画の設定</h4>
   <button id="mSet" class="mi"><svg class="i"><use href="#i-set"/></svg><span class="mt"><b>作業とループの設定</b><small>作業の名前と順番、何周に1回やるか</small></span></button>
+  <button id="mParts" class="mi"><svg class="i"><use href="#i-film"/></svg><span class="mt"><b>動画をつなげる</b><small>撮影が分かれた続きの動画を後ろにつないで1本にする</small></span></button>
   <button id="mAxis" class="mi"><svg class="i"><use href="#i-axis"/></svg><span class="mt"><b>記録の軸</b><small>同じ動画を、別の作業の分け方でも記録する</small></span></button>
   <h4 id="mOther">そのほか</h4>
   <button id="mInstall" class="mi" hidden><svg class="i"><use href="#i-dl"/></svg><span class="mt"><b>アプリとしてインストール</b><small>ホーム画面から開けるようにする（オフラインでも動く）</small></span></button>
   <button id="mKeys" class="mi pcOnly"><svg class="i"><use href="#i-info"/></svg><span class="mt"><b>キーボード操作</b><small>ショートカットの一覧（?キーでも開く）</small></span></button>
 <!--MENU_EXTRA--> </div>
+</div></div>
+
+<!-- 動画をつなげる -->
+<div class="ov" id="ovParts"><div class="sh"><div class="hd"><h3><svg class="i"><use href="#i-film"/></svg>動画をつなげる</h3><button class="ic ghost" data-close aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <p class="hint"><svg class="i"><use href="#i-info"/></svg><span>撮影が途中で分かれたときに、続きの動画を後ろにつないで1本の動画として扱います。時間は通しで数え、作業とループの設定は今のものを使います。</span></p>
+ <ul class="lst" id="partList"></ul>
+ <div class="row"><label class="btn"><svg class="i"><use href="#i-plus"/></svg>続きの動画ファイルを足す<input type="file" id="fileAdd" accept="video/*"></label></div>
+ <h4 class="sub">記録済みの続きをつなげる</h4>
+ <p class="hint"><svg class="i"><use href="#i-info"/></svg><span>別々に記録した続きを、記録ごと後ろにつなぎます。周は続きから数え直し、作業は名前で合わせます。元の記録は消えずに残ります。</span></p>
+ <ul class="lst" id="mergeList"></ul>
 </div></div>
 
 <!-- キーボード操作（PC版） -->
@@ -575,7 +591,34 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
 <script>
 {
 const $=id=>document.getElementById(id);
-const v=$('v');
+/* ---- つないだ動画 ----
+   撮影が分かれた複数の動画（パーツ）を、1本の長い動画として扱う。
+   記録の時刻はすべて「つないだあとの通しの時刻」。画面の<video>には今いるパーツだけを読み込み、
+   位置がパーツをまたいだら読み込むパーツを切り替える。1本だけのときはそのまま<video>と同じ動き */
+const v=(el=>{let parts=[],cur=0,pend=null,rate=1,first=false;const L={loadedmetadata:[]};
+  const off=k=>{let o=0;for(let i=0;i<k;i++)o+=parts[i].dur||0;return o};
+  const find=T=>{let o=0;for(let k=0;k<parts.length;k++){const d=parts[k].dur||0;if(T<o+d-1e-6||k===parts.length-1)return[k,Math.max(0,T-o)];o+=d}return[0,Math.max(0,T)]};
+  const load=(k,local,play)=>{cur=k;pend={local,play,T:off(k)+local};el.src=parts[k].url};
+  el.addEventListener('loadedmetadata',()=>{if(parts[cur]&&!(parts[cur].dur>0))parts[cur].dur=el.duration;el.playbackRate=rate;
+    if(pend){const p=pend;pend=null;if(p.local>0)el.currentTime=Math.min(p.local,el.duration);if(p.play)el.play().catch(()=>{})}
+    if(first){first=false;for(const x of L.loadedmetadata.slice())x.f();L.loadedmetadata=L.loadedmetadata.filter(x=>!x.once)}});
+  /* パーツの終わりまで再生したら、次のパーツの頭から続ける */
+  el.addEventListener('ended',()=>{if(cur<parts.length-1)load(cur+1,0,true)});
+  return{el,
+    setParts(list){parts=list;cur=0;pend=null;first=true;if(parts.length){el.src=parts[0].url}else{el.removeAttribute('src');el.load()}},
+    get parts(){return parts},partAt:find,offsetOf:off,
+    get currentTime(){return pend?pend.T:off(cur)+el.currentTime},
+    set currentTime(T){if(!parts.length){return}T=Math.max(0,T);const[k,l]=find(T);if(k!==cur){const pl=!el.paused;load(k,l,pl)}else{if(pend)pend.local=l,pend.T=T;else el.currentTime=l}},
+    get duration(){if(parts.length<2)return el.duration;let o=0;for(const p of parts){if(!(p.dur>0))return NaN;o+=p.dur}return o},
+    get paused(){return pend?!pend.play:el.paused},
+    play(){if(pend){pend.play=true;return Promise.resolve()}if(el.ended&&cur<parts.length-1){load(cur+1,0,true);return Promise.resolve()}return el.play()},
+    pause(){if(pend)pend.play=false;el.pause()},
+    get playbackRate(){return rate},set playbackRate(r){rate=r;el.playbackRate=r},
+    get defaultPlaybackRate(){return el.defaultPlaybackRate},set defaultPlaybackRate(r){el.defaultPlaybackRate=r},
+    get readyState(){return pend?0:el.readyState},get seeking(){return !!pend||el.seeking},
+    get src(){return el.src},get videoWidth(){return el.videoWidth},get videoHeight(){return el.videoHeight},
+    getAttribute:n=>el.getAttribute(n),removeAttribute:n=>el.removeAttribute(n),load:()=>el.load(),
+    addEventListener(t,f,o){if(t==='loadedmetadata'){L[t].push({f,once:!!(o&&o.once)});return}el.addEventListener(t,f,o)}}})(document.getElementById('v'));
 /* ===== 共通の処理（保存・ループ計算・書き出し・読み込み） ===== */
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>{if(t==null||isNaN(t))return'—';const neg=t<0;t=Math.abs(t);const m=Math.floor(t/60),s=t-m*60;return(neg?'−':'')+m+':'+(s<10?'0':'')+s.toFixed(2)};
@@ -820,16 +863,28 @@ const setTab=t=>{if(t===tab)return;if(tab==='cmp')cmpClose();
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.tab)});
 
 /* ---- 動画 ---- */
-let url=null;
-const showVideo=blob=>{if(url)URL.revokeObjectURL(url);url=null;sel=null;rep=false;
-  if(blob){url=URL.createObjectURL(blob);v.src=url;$('vempty').style.display='none';$('vbox').style.minHeight='0';$('tnow').hidden=false}
-  else{v.removeAttribute('src');v.load();$('vempty').style.display='grid';$('vbox').style.minHeight='180px';$('tnow').hidden=true;$('emptyMsg').textContent=S?'この記録の動画を選び直す':'動画を選ぶ'}};
+let url=null,urls=[];
+/* blobは1本でも複数（つないだ動画）でもよい */
+const showVideo=blob=>{for(const u of urls)URL.revokeObjectURL(u);urls=[];url=null;sel=null;rep=false;
+  const bs=(Array.isArray(blob)?blob:[blob]).filter(Boolean);
+  if(bs.length){urls=bs.map(b=>URL.createObjectURL(b));url=urls[0];const ps=S&&S.parts&&S.parts.length===bs.length?S.parts:null;
+    v.setParts(urls.map((u,k)=>({url:u,dur:ps?ps[k].dur:NaN})));$('vempty').style.display='none';$('vbox').style.minHeight='0';$('tnow').hidden=false}
+  else{v.setParts([]);$('vempty').style.display='grid';$('vbox').style.minHeight='180px';$('tnow').hidden=true;$('emptyMsg').textContent=S?'この記録の動画を選び直す':'動画を選ぶ'}};
+/* つないだ動画の保存：1本目は記録のid、2本目からは「id#番号」で保存する */
+const getParts=async s=>{const n=s.parts&&s.parts.length>1?s.parts.length:1,out=[await getV(s.id)];for(let k=1;k<n;k++)out.push(await getV(s.id+'#'+k));return out.every(Boolean)?out:out[0]?[out[0]]:null};
+const delParts=async id=>{await delV(id);for(let k=1;k<50;k++){const b=await getV(id+'#'+k);if(!b)break;await delV(id+'#'+k)}};
+const dropParts=()=>{if(S&&S.parts){const n=S.parts.length;for(let k=1;k<n;k++)delV(S.id+'#'+k);S.parts=null}};
+const fmtLen=d=>{d=Math.round(d||0);return Math.floor(d/60)+':'+String(d%60).padStart(2,'0')};
+const probeDur=f=>new Promise(res=>{const x=document.createElement('video'),u=URL.createObjectURL(f);x.preload='metadata';x.muted=true;
+  const done=d=>{URL.revokeObjectURL(u);x.removeAttribute('src');x.load();res(d)};x.onloadedmetadata=()=>done(x.duration);x.onerror=()=>done(NaN);x.src=u});
+const curParts=()=>S.parts&&S.parts.length>1?S.parts:[{name:S.name,dur:v.el.duration&&v.parts.length===1?v.el.duration:(v.parts[0]&&v.parts[0].dur)||NaN}];
+const reloadParts=async keepT=>{const bl=await getParts(S);showVideo(bl);await new Promise(r=>v.addEventListener('loadedmetadata',()=>r(),{once:true}));if(keepT!=null)v.currentTime=keepT};
 const storeVideo=async f=>{try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
   say('動画を保存中…');try{await putV(S.id,f);S.hasVideo=true;persist();say('動画と記録を保存しました')}catch(e){S.hasVideo=false;say('動画は保存できませんでした（容量不足？）。記録は保存されます')}};
 const startNew=async f=>{if(!f)return;flush();okInfo=null;em=null;hideMemoBar();memoTarget=null;recPos=null;S=fix(newSession(f.name.replace(/\.[^.]+$/,'')));sessions.push(S);showVideo(f);render();await putS(S);ls.set('timestudy-last',S.id);storeVideo(f)};
-$('file').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(S&&!S.hasVideo){showVideo(f);storeVideo(f);render()}else startNew(f)});
+$('file').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(S&&!S.hasVideo){dropParts();showVideo(f);storeVideo(f);render()}else startNew(f)});
 $('file2').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f){closeOv($('ovMenu'));startNew(f)}});
-$('file3').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;closeOv($('ovLib'));if(!S){startNew(f);return}showVideo(f);storeVideo(f);render()});
+$('file3').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;closeOv($('ovLib'));if(!S){startNew(f);return}dropParts();showVideo(f);storeVideo(f);render()});
 v.addEventListener('loadedmetadata',()=>{if(S&&S.pos&&S.pos<v.duration)v.currentTime=S.pos;renderTL();
   if(S&&S.needAlign&&S.recs.length)setTimeout(()=>say('作業開始の位置まで動画を進めて、旗→「記録ごとずらす」で合わせてください'),600)});
 v.addEventListener('error',()=>{if(v.getAttribute('src'))say('この動画は再生できません。H.264形式の動画かChromeで試してください')});
@@ -898,6 +953,8 @@ const renderTL=()=>{const tin=$('tlin');tlEls=[];hdlEls=[];
     if(em&&(em.k==='r'?x.r===em.o:x.x===em.o))d.classList.add('sel');
     frag.append(d);tlEls.push({d,x})}
   if(tab==='edit'&&em&&itemValid(em)){for(const w of['beg','end']){const h=document.createElement('div');h.className='hdl'+(em.w===w?' on':'');h.dataset.w=w;h.setAttribute('aria-label',w==='beg'?'始まりの境目':'終わりの境目');frag.append(h);hdlEls.push(h)}}
+  /* つないだ動画のつなぎ目 */
+  for(let k=1;k<v.parts.length;k++){const d=document.createElement('div');d.className='pbd';d.style.left=(v.offsetOf(k)*zoom)+'px';d.title=(k+1)+'本目の始まり';d.textContent=(k+1);frag.append(d)}
   phEl=document.createElement('div');phEl.className='ph';frag.append(phEl);
   if(v.src){const ru=document.createElement('div');ru.className='rul';rfEl=document.createElement('div');rfEl.className='rulf';ru.append(rfEl);rkEl=document.createElement('div');rkEl.className='rk';rkEl.setAttribute('aria-label','再生位置（つかんで動かす）');frag.append(ru,rkEl)}else{rkEl=rfEl=null}
   tin.append(frag);positionTL()};
@@ -1212,13 +1269,13 @@ $('axList').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 let libArm=null,libT;
 const renderLib=()=>{const list=[...sessions].sort((a,b)=>b.created-a.created);
   $('lib').innerHTML=list.length?list.map(s=>`<li class="${S&&s.id===S.id?'on':''}"><button class="ln" data-open="${esc(s.id)}">${ico(s.hasVideo?'film':'set')}<span>${esc(s.name)}<small>${new Date(s.created).toLocaleDateString('ja-JP')}・${totalRecs(s)}件${s.tracks&&s.tracks.length>1?'・軸'+s.tracks.length:''}${s.hasVideo?'':'・動画なし'}</small></span></button><button class="ic" data-ren="${esc(s.id)}" aria-label="名前変更">${ico('edit')}</button><button class="${libArm===s.id?'arm':'ic'}" data-rm="${esc(s.id)}" aria-label="削除">${ico('trash')}${libArm===s.id?'削除':''}</button></li>`).join(''):'<li class="none" style="display:block">まだありません</li>'};
-const openSession=async s=>{flush();okInfo=null;em=null;hideMemoBar();memoTarget=null;recPos=null;S=fix(s);S.cur=norm(S.cur||{c:1,p:0});render();showVideo(s.hasVideo?await getV(s.id):null);render();ls.set('timestudy-last',s.id)};
+const openSession=async s=>{flush();okInfo=null;em=null;hideMemoBar();memoTarget=null;recPos=null;S=fix(s);S.cur=norm(S.cur||{c:1,p:0});render();showVideo(s.hasVideo?await getParts(s):null);render();ls.set('timestudy-last',s.id)};
 $('lib').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.open){const s=sessions.find(x=>x.id===d.open);if(s&&s!==S){v.pause();await openSession(s)}closeOv($('ovLib'))}
   else if(d.ren){const s=sessions.find(x=>x.id===d.ren),li=b.closest('li');li.querySelector('.ln').outerHTML=`<input type="text" value="${esc(s.name)}" style="flex:1">`;const inp=li.querySelector('input');inp.focus();inp.select();
     const done=()=>{s.name=inp.value.trim()||s.name;s.updated=Date.now();putS(s);renderLib();if(S===s)renderTop()};inp.addEventListener('blur',done);inp.addEventListener('keydown',k=>{if(k.key==='Enter')inp.blur()})}
   else if(d.rm){if(libArm!==d.rm){libArm=d.rm;renderLib();clearTimeout(libT);libT=setTimeout(()=>{libArm=null;renderLib()},3000);return}
-    clearTimeout(libT);libArm=null;sessions=sessions.filter(x=>x.id!==d.rm);await delS(d.rm);await delV(d.rm);if(S&&S.id===d.rm){S=null;em=null;showVideo(null);render()}renderLib();say('削除しました')}});
+    clearTimeout(libT);libArm=null;sessions=sessions.filter(x=>x.id!==d.rm);await delS(d.rm);await delParts(d.rm);if(S&&S.id===d.rm){S=null;em=null;showVideo(null);render()}renderLib();say('削除しました')}});
 
 /* ---- 読み込み ---- */
 const finishImport=async ns=>{flush();okInfo=null;em=null;hideMemoBar();memoTarget=null;recPos=null;sessions.push(ns);S=ns;await putS(ns);ls.set('timestudy-last',ns.id);showVideo(null);render();closeOv($('ovLib'));closeOv($('ovMenu'));
@@ -1272,7 +1329,7 @@ const cmpStop=()=>{cmp.playing=false;cmp.wait=0;cancelAnimationFrame(cmp.raf);$(
 const cmpPool=[];
 const cmpClose=()=>{cmpStop();for(const v2 of cmpPool){v2.pause();v2.removeAttribute('src');v2.load()}cmpPool.length=0;cmp.tiles=[];$('cmpGrid').innerHTML=''};
 const cmpLabel=()=>{$('cmpOff').textContent='+'+cmp.o.toFixed(2)+'秒';$('cmpRange').value=cmp.o;for(const t of cmp.tiles){const f=t.a+cmp.o>=t.b-0.005;t.el.classList.toggle('done',f);t.el.querySelector('.fin').hidden=!f;
-  if(t.ir&&t.ir.length){const x=t.a+cmp.o,on=!f&&t.ir.some(r=>x>=r.t0&&x<r.t1);t.el.classList.toggle('inirr',on);t.now.hidden=!on;t.cur.style.left=(Math.min(1,cmp.o/Math.max(t.b-t.a,1e-6))*100)+'%'}}};
+  if(t.ir&&t.ir.length){const x=t.ga+cmp.o,on=!f&&t.ir.some(r=>x>=r.t0&&x<r.t1);t.el.classList.toggle('inirr',on);t.now.hidden=!on;t.cur.style.left=(Math.min(1,cmp.o/Math.max(t.b-t.a,1e-6))*100)+'%'}}};
 /* 位置合わせ：もうその位置にいる動画は動かさない（動かすと読み直しになって遅れる） */
 const cmpSeek=(t,x)=>{if(t.v.readyState>=1&&Math.abs(t.v.currentTime-x)>0.02)t.v.currentTime=x};
 const cmpSet=o=>{cmp.o=Math.min(Math.max(0,o),cmp.max);for(const t of cmp.tiles)cmpSeek(t,Math.min(t.a+cmp.o,t.b));cmpLabel()};
@@ -1293,7 +1350,9 @@ const cmpBuild=()=>{cmpStop();let segs=cmpSegs(cmp.k);cmpChips();
   const grid=$('cmpGrid'),frag=document.createDocumentFragment();
   cmp.tiles=segs.map((s,i)=>{let v2=cmpPool[i];
     if(!v2){v2=document.createElement('video');v2.muted=true;v2.playsInline=true;v2.setAttribute('playsinline','');v2.preload='auto';cmpPool.push(v2)}
-    if(v2.getAttribute('src')!==url){v2.src=url}
+    /* つないだ動画では、その回が入っているパーツを読み込み、パーツの中の時刻で再生する */
+    const[pk,la]=v.partAt(s.a),po=v.offsetOf(pk),pu=urls[pk]||url,pd=v.parts[pk]&&v.parts[pk].dur>0?v.parts[pk].dur:Infinity,lb=Math.min(s.b-po,pd);
+    if(v2.getAttribute('src')!==pu){v2.src=pu}
     v2.pause();v2.playbackRate=cmp.rate;
     /* この区間に入っているイレギュラー（上の帯に橙で表示し、再生中にその時間になったら枠を橙にする） */
     const ir=cmp.k==='irr'?[]:S.irr.filter(x=>x.t1>s.a+EPS&&x.t0<s.b-EPS).map(x=>({t0:Math.max(x.t0,s.a),t1:Math.min(x.t1,s.b)})),L=Math.max(s.b-s.a,1e-6);
@@ -1301,8 +1360,8 @@ const cmpBuild=()=>{cmpStop();let segs=cmpSegs(cmp.k);cmpChips();
     const el=document.createElement('div');el.className='tile'+(cmp.mode==='fs'?' big':'');el.append(v2);
     el.insertAdjacentHTML('beforeend',`${segs.length>1&&mn!==mx?(s.d===mn?'<span class="bd fast">最速</span>':s.d===mx?'<span class="bd slow">最遅</span>':''):''}<span class="fin" hidden>終わり</span><span class="irrNow" hidden>${IRR}中</span>${ib}<div class="tl2"><span>${esc(s.lab)}${s.memo?'・'+esc(s.memo):''}</span><span><b class="num">${s.d.toFixed(2)}</b>秒${s.ov>0?'（⚠除く）':''}</span></div>`);
     frag.append(el);
-    if(v2.readyState>=1)v2.currentTime=Math.min(s.a,s.b);else v2.addEventListener('loadedmetadata',()=>{const t=cmp.tiles.find(z=>z.v===v2);if(t)v2.currentTime=Math.min(t.a+cmp.o,t.b)},{once:true});
-    return{el,v:v2,a:s.a,b:s.b,ir,cur:el.querySelector('.ib b'),now:el.querySelector('.irrNow')}});
+    if(v2.readyState>=1)v2.currentTime=la;else v2.addEventListener('loadedmetadata',()=>{const t=cmp.tiles.find(z=>z.v===v2);if(t)v2.currentTime=Math.min(t.a+cmp.o,t.b)},{once:true});
+    return{el,v:v2,a:la,b:Math.max(la,lb),ga:s.a,ir,cur:el.querySelector('.ib b'),now:el.querySelector('.irrNow')}});
   for(let i=segs.length;i<cmpPool.length;i++)cmpPool[i].pause();
   grid.replaceChildren(frag);cmpLayout();
   cmp.max=Math.max(...cmp.tiles.map(t=>t.b-t.a));$('cmpRange').max=r2(cmp.max);cmpSet(0)};
@@ -1338,6 +1397,50 @@ const openCmp=()=>{if(!S||!items().length){$('cmpChips').innerHTML='';$('cmpGrid
   const has=k=>cmpSegs(k).length>0,cur=norm(S.cur),nt=seqOf(cur.c)[cur.p];
   if(!(cmp.k&&(cmp.k==='irr'?has('irr'):S.tasks.some(t=>t.id===cmp.k)&&has(cmp.k))))cmp.k=(nt&&has(nt.id))?nt.id:(S.tasks.find(t=>has(t.id))||{id:'irr'}).id;
   cmp.o=0;cmpBuild()};
+
+/* ---- 動画をつなげる ---- */
+let partArm=null,partArmT=0;
+const renderParts=()=>{if(!S)return;const ps=curParts();let o=0;
+  $('partList').innerHTML=ps.map((p,k)=>{const a=o;o+=p.dur||0;const last=k===ps.length-1&&k>0;
+    return `<li><span class="ln"><b class="num">${k+1}本目</b><span>${esc(p.name||'')}<small class="num">${fmtLen(p.dur)}（通しで ${fmtLen(a)}〜${fmtLen(o)}）</small></span></span>${last?`<button class="ic" data-unpart="${k}" aria-label="この動画を外す"><svg class="i"><use href="#i-trash"/></svg></button>`:''}</li>`}).join('');
+  const others=sessions.filter(x=>x.id!==S.id&&x.hasVideo);
+  $('mergeList').innerHTML=others.length?others.map(x=>{const n=(x.tracks||[]).reduce((a,t)=>a+(t.recs||[]).length,0)||((x.recs||[]).length);
+    return `<li><span class="ln"><svg class="i"><use href="#i-film"/></svg><span>${esc(x.name)}<small>記録 ${n}件${x.parts&&x.parts.length>1?`・動画${x.parts.length}本`:''}</small></span></span><button data-merge="${esc(x.id)}" class="${partArm===x.id?'arm':''}">${partArm===x.id?'もう一度押すとつなぐ':'後ろにつなぐ'}</button></li>`}).join(''):'<li class="none">ほかに保存した動画と記録がありません</li>'};
+$('mParts').onclick=()=>{closeOv($('ovMenu'));if(!S||!v.src)return say('先に動画を選んでください');partArm=null;renderParts();openOv('ovParts')};
+const needDur=()=>{const ps=curParts();if(ps.some(p=>!(p.dur>0))){say('動画を読み込み中です。少し待ってからもう一度');return null}return ps};
+$('fileAdd').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f||!S)return;const base=needDur();if(!base)return;
+  if(!S.hasVideo)return say('今の動画が保存されていないので、つなげられません');
+  say('動画を確認中…');const d=await probeDur(f);if(!(d>0))return say('この動画は読み込めませんでした');
+  const k=base.length;try{await putV(S.id+'#'+k,f)}catch(err){return say('動画を保存できませんでした（容量不足？）')}
+  const T=base.reduce((a,p)=>a+p.dur,0);S.parts=base.concat([{name:f.name.replace(/\.[^.]+$/,''),dur:d}]);persist();
+  closeOv($('ovParts'));await reloadParts(T);render();say((k+1)+'本目をつなぎました。続きから記録できます')});
+$('partList').addEventListener('click',async e=>{const b=e.target.closest('[data-unpart]');if(!b)return;const k=+b.dataset.unpart,ps=curParts(),off=ps.slice(0,k).reduce((a,p)=>a+p.dur,0);
+  syncTrackOf(S);const used=S.tracks.some(t=>(t.recs||[]).some(r=>r.t>off+1e-6)||(t.irr||[]).some(x=>x.t1>off+1e-6)||(t.irrOpen&&t.irrOpen.t0>=off))||(S.start!=null&&S.start>=off);
+  if(used)return say('この動画の中に記録があるので外せません（先に記録を消してください）');
+  await delV(S.id+'#'+k);S.parts=ps.slice(0,k);if(S.parts.length<2)S.parts=null;persist();await reloadParts(Math.min(v.currentTime,off-0.05));renderParts();render();say((k+1)+'本目を外しました')});
+$('mergeList').addEventListener('click',async e=>{const b=e.target.closest('[data-merge]');if(!b)return;const id=b.dataset.merge;
+  if(partArm!==id||Date.now()-partArmT>4000){partArm=id;partArmT=Date.now();renderParts();return}partArm=null;
+  const B=sessions.find(x=>x.id===id);if(!B)return;const base=needDur();if(!base)return;if(!S.hasVideo)return say('今の動画が保存されていないので、つなげられません');
+  say('つないでいます…');const bl=await getParts(B);if(!bl)return say('つなぐ動画が見つかりませんでした');
+  let bp=B.parts&&B.parts.length===bl.length?B.parts.map(p=>({...p})):null;if(!bp){bp=[];for(const x of bl)bp.push({name:B.name,dur:await probeDur(x)})}
+  if(bp.some(p=>!(p.dur>0)))return say('つなぐ動画の長さを読み取れませんでした');
+  try{for(let j=0;j<bl.length;j++)await putV(S.id+'#'+(base.length+j),bl[j])}catch(err){return say('動画を保存できませんでした（容量不足？）')}
+  const offset=base.reduce((a,p)=>a+p.dur,0);syncTrackOf(S);const bt=JSON.parse(JSON.stringify(B.tracks&&B.tracks.length?B.tracks:[{name:'軸1',tasks:B.tasks||[],recs:B.recs||[],irr:B.irr||[],irrOpen:B.irrOpen||null,cur:B.cur||{c:1,p:0}}]));
+  let added=0;
+  for(const tb of bt){let ta=S.tracks.find(t=>t.name===tb.name)||(S.tracks.length===1&&bt.length===1?S.tracks[0]:null);
+    if(!ta){ta={id:uid(),name:uniqAx(tb.name||'軸'),tasks:[],recs:[],irr:[],irrOpen:null,cur:{c:1,p:0}};S.tracks.push(ta)}
+    const map={};for(const k of tb.tasks||[]){let m=ta.tasks.find(x=>x.name===k.name);if(!m){m={...k,id:uid()};ta.tasks.push(m)}map[k.id]=m.id}
+    /* 周の番号は、前の動画の最後の周の続きから数える */
+    const cOff=Math.max(0,...ta.recs.map(r=>r.c));
+    for(const r of tb.recs||[]){ta.recs.push({...r,t:r.t+offset,tid:map[r.tid]||r.tid,c:r.c+cOff});added++}
+    for(const x of tb.irr||[])ta.irr.push({...x,t0:x.t0+offset,t1:x.t1+offset,c:x.c+cOff});
+    if(!ta.irrOpen&&tb.irrOpen)ta.irrOpen={...tb.irrOpen,t0:tb.irrOpen.t0+offset,c:tb.irrOpen.c+cOff};
+    if((tb.recs||[]).length)ta.cur={c:tb.cur.c+cOff,p:tb.cur.p};
+    ta.recs.sort((a,b)=>a.t-b.t);ta.irr.sort((a,b)=>a.t1-b.t1)}
+  const act=S.tracks.find(t=>t.id===S.tk);for(const f of TF)S[f]=act[f];
+  if(S.start==null&&B.start!=null)S.start=B.start+offset;
+  S.parts=base.concat(bp);persist();closeOv($('ovParts'));await reloadParts(offset);render();
+  say('「'+B.name+'」をつなぎました（記録'+added+'件）。つなぎ目の前後は修正タブで確認してください')});
 
 /* ---- 起動 ---- */
 showStep();render();
