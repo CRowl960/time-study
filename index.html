@@ -133,6 +133,16 @@ h4{font-size:13px;color:var(--sub);font-weight:500;margin:16px 0 6px}
 .nudge button{padding:0 2px;font-size:14px;min-height:48px}
 .info{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px;color:var(--sub)}
 .info b{color:var(--ink);font-size:16px}.info .c{color:var(--ac)}
+.subBox{margin:0 0 10px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.sbh{display:flex;align-items:center;gap:8px;margin-bottom:6px}.sbh b{flex:1}.sbh button{min-height:36px;font-size:13px}
+.sbr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
+.sbr.on .sbn{color:var(--ac);font-weight:700}
+.sbn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sbn i{font-style:normal;display:inline-block;min-width:1.4em;color:var(--sub)}
+.sbd{font-size:13px}.sbx{display:flex;gap:4px}.sbx button{min-height:32px;font-size:12px;padding:0 8px}.sbx .ic{width:32px;padding:0}.sbe{font-size:11px;color:var(--sub)}
+.sbl{position:absolute;top:4px;height:calc(100% - 36px);border-left:2px dotted rgba(255,255,255,.9);pointer-events:none;z-index:1}
+.subs{display:flex;align-items:center;gap:6px;margin-top:6px}.subs input{flex:1;min-width:0;font-size:13px}
+.subt{width:100%;margin-top:8px;border-collapse:collapse;font-size:12px}.subt th,.subt td{padding:3px 4px;text-align:right;border-top:1px solid var(--line)}.subt th:first-child,.subt td:first-child{text-align:left}.subt th{color:var(--sub);font-weight:600}
+#cmpChips .subc{font-size:12px;opacity:.9}
 .addIrr{width:100%;margin-bottom:8px;min-height:40px;font-size:14px;color:var(--irr);border-color:var(--irr);background:var(--irrSoft)}
 .ed .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
 .ed .two>*{min-height:40px;font-size:14px}
@@ -432,6 +442,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
    <div class="two"><select id="edTask" aria-label="作業名"></select><input type="text" id="edMemo" placeholder="メモ" aria-label="メモ"></div>
    <div class="two"><button id="edRevert" disabled><svg class="i"><use href="#i-undo"/></svg>この記録の変更を戻す</button><button id="edDel"><svg class="i"><use href="#i-trash"/></svg>削除</button></div>
   </div>
+  <div class="subBox" id="subBox" hidden></div>
   <p class="none" id="edNone" hidden>まだ記録がありません</p>
   <ul class="list" id="list"></ul>
  </section>
@@ -513,6 +524,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
   <span><kbd>B</kbd> <kbd>E</kbd></span><span>始まり／終わりを選ぶ（もう一度でその位置へ移動）</span>
   <span><kbd>N</kbd></span><span>今の位置にする</span>
   <span><kbd>I</kbd></span><span>今の位置にイレギュラーを追加</span>
+  <span><kbd>S</kbd></span><span>細かい動作：次の区切りを今の位置に</span>
   <span><kbd>Delete</kbd></span><span>選んでいる記録を削除</span>
   <h4>そのほか</h4>
   <span><kbd>1</kbd>〜<kbd>4</kbd></span><span>記録・修正・集計・比較のタブ</span>
@@ -658,7 +670,7 @@ const persist=()=>{if(!S)return;S.updated=Date.now();clearTimeout(saveT);putS(S)
 const persistSoon=()=>{if(!S)return;const s=S;clearTimeout(saveT);saveT=setTimeout(()=>putS(s),150)};
 const flush=()=>{if(S){clearTimeout(saveT);putS(S)}};
 const defTasks=()=>['部品を取る','部品を置く','ねじを締める','検査する','箱に入れる'].map(n=>({id:uid(),name:n,every:1,off:1}));
-const fixT=t=>{t.irr=t.irr||[];t.irrOpen=t.irrOpen||null;t.recs=t.recs||[];t.cur=t.cur||{c:1,p:0};t.recs.forEach(r=>{if(r.memo==null)r.memo=''});t.tasks.forEach(k=>{k.every=Math.max(1,k.every|0);k.off=Math.min(Math.max(1,k.off|0),k.every)})};
+const fixT=t=>{t.irr=t.irr||[];t.irrOpen=t.irrOpen||null;t.recs=t.recs||[];t.cur=t.cur||{c:1,p:0};t.recs.forEach(r=>{if(r.memo==null)r.memo=''});t.tasks.forEach(k=>{k.subs=Array.isArray(k.subs)?k.subs.filter(Boolean).map(String):[];k.every=Math.max(1,k.every|0);k.off=Math.min(Math.max(1,k.off|0),k.every)})};
 const fix=s=>{
   if(!s.tracks||!s.tracks.length){s.tracks=[{id:uid(),name:'軸1',tasks:s.tasks,recs:s.recs,irr:s.irr||[],irrOpen:s.irrOpen||null,cur:s.cur||{c:1,p:0}}];s.tk=s.tracks[0].id}
   s.tracks.forEach(fixT);
@@ -682,6 +694,14 @@ const sortAll=()=>{S.recs.sort((a,b)=>a.t-b.t);S.irr.sort((a,b)=>a.t1-b.t1)};
 /* ---- 記録の並び（作業とイレギュラーを時刻順に） ---- */
 const st0=()=>S&&S.start!=null?S.start:0;
 const overlap=(a,b)=>S.irr.reduce((s,x)=>s+Math.max(0,Math.min(b,x.t1)-Math.max(a,x.t0)),0);
+/* ---- 細かい動作（作業の中の小さな動作） ----
+   作業に「細かい動作」の名前を2つ以上決めておくと、その作業の記録の中を区切れる。
+   区切りは記録ごとに cuts（動作の数−1個の時刻）で持つ。区切ってない所は null */
+const parseSubs=t=>String(t||'').split(/[、,，\n]+/).map(x=>x.trim()).filter(Boolean);
+const subsOfTid=tid=>{const t=S.tasks.find(k=>k.id===tid);return t&&t.subs&&t.subs.length>1?t.subs:null};
+const subParts=x=>{if(!x||x.k!=='r')return null;const n=subsOfTid(x.r.tid);if(!n)return null;const cs=x.r.cuts||[],b=[x.beg];
+  let last=x.beg;for(let k=0;k<n.length-1;k++){const c=cs[k];if(c!=null&&c>last+1e-6&&c<x.end-1e-6){b.push(c);last=c}else b.push(null)}b.push(x.end);
+  return n.map((name,k)=>{const a=b[k],e=b[k+1];return{name,k,a,b:e,dur:a!=null&&e!=null?Math.max(0,e-a-overlap(a,e)):null}})};
 const items=()=>{if(!S)return[];const st=st0(),out=[];
   S.recs.forEach((r,i)=>{const a=i?S.recs[i-1].t:st,ov=overlap(a,r.t);out.push({k:'r',r,i,beg:a,end:r.t,lap:r.t-st,dur:r.t-a-ov,ov,c:r.c})});
   S.irr.forEach((x,j)=>out.push({k:'i',x,j,beg:x.t0,end:x.t1,lap:x.t1-st,dur:x.t1-x.t0,c:x.c}));
@@ -727,7 +747,32 @@ const addTrackSheets=(wb,suffix)=>{
   ws3['!cols']=[{wch:6},{wch:13},{wch:15},{wch:10}];
   XLSX.utils.book_append_sheet(wb,ws,RN);XLSX.utils.book_append_sheet(wb,ws2,(suffix?'集計':'作業別集計')+suffix);XLSX.utils.book_append_sheet(wb,ws3,'周ごと'+suffix);
   addAnalysis(wb,suffix,RN,data,names,cycles);
+  addSubSheet(wb,suffix);
 };
+/* 細分シート：細かい動作ごとの時間（区切った記録だけ）と、動作ごとの平均・最大・最小 */
+const addSubSheet=(wb,suffix)=>{const it=items().filter(x=>x.k==='r'&&subsOfTid(x.r.tid));if(!it.length)return;
+  const enc=XLSX.utils.encode_cell,ws={},put=(r,c,cell)=>ws[enc({r,c})]=cell,st=st0();
+  ['作業名','細かい動作','周','記録のラップタイム(秒)','始まり(秒)','終わり(秒)','所要時間(秒)'].forEach((h,c)=>put(0,c,{t:'s',v:h}));
+  let r=1;const keys=[];
+  for(const x of it)for(const p of subParts(x)){if(p.dur==null)continue;const tn=tname(x.r);
+    put(r,0,{t:'s',v:tn});put(r,1,{t:'s',v:p.name});put(r,2,{t:'n',v:x.c});put(r,3,{t:'n',v:r2(x.lap),z:'0.00'});
+    put(r,4,{t:'n',v:r2(p.a-st),z:'0.00'});put(r,5,{t:'n',v:r2(p.b-st),z:'0.00'});put(r,6,{t:'n',v:r2(p.dur),z:'0.00'});r++;
+    let kk=keys.find(k=>k[0]===tn&&k[1]===p.name);if(!kk){kk=[tn,p.name,[]];keys.push(kk)}kk[2].push(p.dur)}
+  if(r===1)return;
+  const last=Math.max(2,r),A=`$A$2:$A$${last}`,B=`$B$2:$B$${last}`,G=`$G$2:$G$${last}`;
+  ['作業名','細かい動作','平均(秒)','最大(秒)','最小(秒)','回数'].forEach((h,c)=>put(0,8+c,{t:'s',v:h}));
+  keys.forEach(([tn,sn,d],i)=>{const R=i+2,m=`(${A}=I${R})*(${B}=J${R})`,n=`SUMPRODUCT(${m})`;
+    put(i+1,8,{t:'s',v:tn});put(i+1,9,{t:'s',v:sn});
+    put(i+1,10,{t:'n',v:d.reduce((a,b)=>a+b,0)/d.length,f:`IF(${n}=0,"",SUMPRODUCT(${m}*${G})/${n})`,z:'0.00'});
+    put(i+1,11,{t:'n',v:Math.max(...d),f:`IF(${n}=0,"",SUMPRODUCT(MAX(${G}-(1-${m})*1000000)))`,z:'0.00'});
+    put(i+1,12,{t:'n',v:Math.min(...d),f:`IF(${n}=0,"",SUMPRODUCT(MIN(${G}+(1-${m})*1000000)))`,z:'0.00'});
+    put(i+1,13,{t:'n',v:d.length,f:n})});
+  ws['!ref']=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:Math.max(r-1,keys.length),c:13}});
+  ws['!cols']=[{wch:16},{wch:16},{wch:5},{wch:12},{wch:10},{wch:10},{wch:12},{wch:2},{wch:16},{wch:16},{wch:9},{wch:9},{wch:9},{wch:6}];
+  XLSX.utils.book_append_sheet(wb,ws,'細分'+suffix)};
+const applySubRows=(tr,rows,st)=>{if(!rows)return;for(const r of rows.slice(1)){const tn=String(r[0]||''),sn=String(r[1]||''),lap=num(r[3]),end=num(r[5]);if(!tn||lap==null||end==null)continue;
+  const task=tr.tasks.find(k=>k.name===tn);if(!task||!task.subs)continue;const k=task.subs.indexOf(sn);if(k<0||k>=task.subs.length-1)continue;
+  const rec=tr.recs.find(x=>x.tid===task.id&&Math.abs(x.t-(lap+st))<0.006);if(!rec)continue;rec.cuts=rec.cuts||[];while(rec.cuts.length<task.subs.length-1)rec.cuts.push(null);rec.cuts[k]=end+st}};
 
 /* ================= 分析シート（表とグラフ） =================
    SheetJSだけではグラフを書けないので、書き出したxlsx（zip）にグラフの部品を足す。
@@ -845,9 +890,9 @@ const build=()=>{
   for(const t of S.tracks){let sf='';if(multi){sf='_'+sheetSafe(t.name);let k=2;while(used.has(sf))sf='_'+sheetSafe(t.name).slice(0,21)+k++;used.add(sf)}
     t._sf=sf;withTrack(t,()=>addTrackSheets(wb,sf))}
   /* 設定：読み込んで続きから記録するための情報（軸の列つき） */
-  const ws4=XLSX.utils.aoa_to_sheet([['項目','値'],['ツール','作業時間観測ツール'],['名前',S.name],['開始位置(動画の秒)',S.start==null?'':r2(S.start)],[],['作業名','何回に1回','何周目','軸','シート']]
-    .concat(...S.tracks.map(t=>t.tasks.map(k=>[k.name,k.every,k.off,t.name,'記録'+t._sf]))));
-  ws4['!cols']=[{wch:20},{wch:18},{wch:8},{wch:12},{wch:16}];
+  const ws4=XLSX.utils.aoa_to_sheet([['項目','値'],['ツール','作業時間観測ツール'],['名前',S.name],['開始位置(動画の秒)',S.start==null?'':r2(S.start)],[],['作業名','何回に1回','何周目','軸','シート','細かい動作']]
+    .concat(...S.tracks.map(t=>t.tasks.map(k=>[k.name,k.every,k.off,t.name,'記録'+t._sf,(k.subs||[]).join('、')]))));
+  ws4['!cols']=[{wch:20},{wch:18},{wch:8},{wch:12},{wch:16},{wch:30}];
   S.tracks.forEach(t=>delete t._sf);
   XLSX.utils.book_append_sheet(wb,ws4,'設定');
   const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
@@ -866,7 +911,7 @@ const parseRows=rows=>{
   data.sort((a,b)=>a.l-b.l);return data};
 /* 1つの軸を記録から組み立てる */
 const trackFromData=(data,tinfo,st,name)=>{
-  const tasks=tinfo&&tinfo.length?tinfo.map(t=>({id:uid(),name:t.name,every:Math.max(1,t.every|0||1),off:Math.max(1,t.off|0||1)})):inferTasks(data);
+  const tasks=tinfo&&tinfo.length?tinfo.map(t=>({id:uid(),name:t.name,every:Math.max(1,t.every|0||1),off:Math.max(1,t.off|0||1),subs:t.subs||[]})):inferTasks(data);
   tasks.forEach(t=>{if(t.off>t.every)t.off=t.every});
   const tr={id:uid(),name,tasks,recs:[],irr:[],irrOpen:null,cur:{c:1,p:0}};
   const prevS=S;S={tasks};
@@ -887,7 +932,7 @@ const importParts=(parts,info,label)=>{
   ns.tracks=[];
   for(const pt of parts){const data=parseRows(pt.rows);if(!data.length&&parts.length===1)throw new Error('記録が1件もありません');
     const ti=info&&info.tracks?(info.tracks.find(t=>t.sheet===pt.sheet)||info.tracks.find(t=>t.name===pt.name)||(parts.length===1?info.tracks[0]:null)):null;
-    ns.tracks.push(trackFromData(data,ti?ti.tasks:null,st,ti?ti.name:pt.name))}
+    const tr=trackFromData(data,ti?ti.tasks:null,st,ti?ti.name:pt.name);applySubRows(tr,pt.subRows,st);ns.tracks.push(tr)}
   ns.tk=ns.tracks[0].id;fix(ns);return ns};
 const importRows=(rows,info,label)=>importParts([{rows,name:'軸1',sheet:'記録'}],info,label);
 /* 設定がないときは、記録の並びから作業の順番とループ（何回に1回・何周目）を推測する */
@@ -911,7 +956,7 @@ const readInfo=wb=>{const sh=wb.Sheets['設定'];if(!sh)return null;
   for(const r of rows){const k=String(r[0]||'');
     if(inT){if(!k)continue;const tn=String(r[3]||'軸1'),sheet=String(r[4]||'');
       let t=info.tracks.find(x=>x.name===tn);if(!t){t={name:tn,sheet,tasks:[]};info.tracks.push(t)}
-      t.tasks.push({name:k,every:num(r[1])||1,off:num(r[2])||1});continue}
+      t.tasks.push({name:k,every:num(r[1])||1,off:num(r[2])||1,subs:parseSubs(r[5])});continue}
     if(k==='名前')info.name=String(r[1]||'');
     else if(k.startsWith('開始位置'))info.start=num(r[1]);
     else if(k==='作業名')inT=true}
@@ -1067,6 +1112,8 @@ const renderTL=()=>{const tin=$('tlin');tlEls=[];hdlEls=[];
     if(em&&(em.k==='r'?x.r===em.o:x.x===em.o))d.classList.add('sel');
     frag.append(d);tlEls.push({d,x})}
   if(tab==='edit'&&em&&itemValid(em)){for(const w of['beg','end']){const h=document.createElement('div');h.className='hdl'+(em.w===w?' on':'');h.dataset.w=w;h.setAttribute('aria-label',w==='beg'?'始まりの境目':'終わりの境目');frag.append(h);hdlEls.push(h)}}
+  /* 細かい動作の区切り（白い点線） */
+  for(const x of it){const sp=x.k==='r'&&subParts(x);if(!sp)continue;for(const p of sp.slice(0,-1))if(p.b!=null){const d=document.createElement('div');d.className='sbl';d.style.left=(p.b*zoom)+'px';d.title=p.name+'の終わり';frag.append(d)}}
   /* つないだ動画のつなぎ目 */
   for(let k=1;k<v.parts.length;k++){const d=document.createElement('div');d.className='pbd';d.style.left=(v.offsetOf(k)*zoom)+'px';d.title=(k+1)+'本目の始まり';d.textContent=(k+1);frag.append(d)}
   phEl=document.createElement('div');phEl.className='ph';frag.append(phEl);
@@ -1104,7 +1151,7 @@ const tick=()=>{const t=v.currentTime||0,st=S&&S.start!=null;$('tRelW').hidden=!
   if(phEl)phEl.style.left=(t*zoom)+'px';
   if(rkEl){rkEl.style.left=(t*zoom)+'px';rfEl.style.width=(t*zoom)+'px'}
   if(!v.paused&&!dragging&&tab!=='cmp')follow(t);
-  autoSel(t);
+  autoSel(t);subTick(t);
   loopCheck();
   if(S&&S.irrOpen)$('irrLbl').textContent='終了 '+Math.max(0,t-S.irrOpen.t0).toFixed(1);
   requestAnimationFrame(tick)};
@@ -1242,6 +1289,23 @@ $('edTask').addEventListener('change',e=>{if(!em||em.k!=='r')return;const t=S.ta
 /* メモは入力のたびに保存（確定前に閉じても消えない） */
 $('edMemo').addEventListener('input',e=>{if(!em)return;em.o.memo=e.target.value.trim();persist();$('edRevert').disabled=emSig()===em.orig.sig});
 $('edMemo').addEventListener('change',()=>renderEdit());
+/* ---- 細かい動作の区切り（修正タブ） ---- */
+const subItem=()=>em&&em.k==='r'&&itemValid(em)?itemOf(em):null;
+let subAt=-2;
+const renderSubs=()=>{const box=$('subBox'),x=subItem(),sp=x&&subParts(x);box.hidden=!sp;if(!sp)return;const n=sp.length,t=v.currentTime;subAt=sp.findIndex(p=>p.a!=null&&p.b!=null&&t>=p.a-1e-6&&t<p.b);
+  box.innerHTML=`<div class="sbh">${ico('set')}<b>細かい動作</b><button id="subNext" class="pri">${ico('clock')}次の区切りを今の位置に</button></div>`+sp.map(p=>
+    `<div class="sbr${p.k===subAt?' on':''}"><span class="sbn"><i>${p.k+1}</i>${esc(p.name)}</span><span class="num sbd">${p.dur!=null?p.dur.toFixed(2)+'秒':'—'}</span>${p.k<n-1?`<span class="sbx"><button data-cut="${p.k}" aria-label="${esc(p.name)}の終わりを今の位置にする">${ico('clock')}ここまで</button><button class="ic" data-cutgo="${p.k}" aria-label="区切りへ移動" ${p.b==null?'disabled':''}>${ico('fwd')}</button><button class="ic" data-cutx="${p.k}" aria-label="区切りを消す" ${p.b==null?'disabled':''}>${ico('x')}</button></span>`:'<span class="sbx sbe">記録の終わりまで</span>'}</div>`).join('')};
+/* 再生位置が別の動作に入ったら、どの動作の中かの表示だけ更新する */
+const subTick=t=>{if(tab!=='edit'||$('subBox').hidden)return;const x=subItem(),sp=x&&subParts(x);if(!sp)return;const k=sp.findIndex(p=>p.a!=null&&p.b!=null&&t>=p.a-1e-6&&t<p.b);if(k!==subAt){subAt=k;$('subBox').querySelectorAll('.sbr').forEach((e,j)=>e.classList.toggle('on',j===k))}};
+const setCut=k=>{const x=subItem(),sp=x&&subParts(x);if(!sp)return;const t=v.currentTime,r=x.r,cs=(r.cuts||[]).slice();
+  let lo=x.beg,hi=x.end;for(let j=0;j<sp.length-1;j++){const c=sp[j].b;if(c==null||j===k)continue;if(j<k)lo=Math.max(lo,c);else hi=Math.min(hi,c)}
+  if(!(t>lo+0.01&&t<hi-0.01)){say(t<=lo+0.01?'前の区切り（または記録の始まり）より後ろで押してください':'次の区切り（または記録の終わり）より前で押してください');return}
+  const u=beginUndo();while(cs.length<sp.length-1)cs.push(null);cs[k]=t;r.cuts=cs;persist();render();undoable('「'+sp[k].name+'」の終わりを今の位置にしました',u)};
+$('subBox').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const x=subItem(),sp=x&&subParts(x);if(!sp)return;
+  if(b.id==='subNext'){const k=sp.findIndex((p,j)=>j<sp.length-1&&p.b==null);if(k<0)return say('全部区切ってあります');setCut(k);return}
+  if(b.dataset.cut!=null){setCut(+b.dataset.cut);return}
+  if(b.dataset.cutgo!=null){const c=sp[+b.dataset.cutgo].b;if(c!=null){v.pause();v.currentTime=c}return}
+  if(b.dataset.cutx!=null){const k=+b.dataset.cutx,u=beginUndo();x.r.cuts[k]=null;if(x.r.cuts.every(c=>c==null))delete x.r.cuts;persist();render();undoable('区切りを消しました',u)}});
 /* この記録の変更だけを戻す（ほかの記録には触らない） */
 $('edRevert').onclick=()=>{if(!em||!itemValid(em))return;const u=beginUndo(),o=em.o,g=em.orig;
   if(em.k==='i'){o.t0=g.t0;o.t1=g.t1;o.memo=g.memo}
@@ -1279,6 +1343,7 @@ const renderRec=()=>{const started=S&&S.start!=null,cur=S?norm(S.cur):{c:1,p:0},
   $('recent').innerHTML=it.length?it.map(x=>x.k==='r'?`<li><span class="sw" style="background:${colorOf(x.r.tid)}"></span><span class="nm">${esc(tname(x.r))}<small style="color:var(--sub)"> ${x.c}周</small></span><span class="d num">${x.dur.toFixed(2)}</span></li>`
     :`<li style="color:var(--irr)"><svg class="i" style="width:14px;height:14px"><use href="#i-alert"/></svg><span class="nm">${IRR}${x.x.memo?'・'+esc(x.x.memo):''}</span><span class="d num">${x.dur.toFixed(2)}</span></li>`).join(''):`<li class="none" style="display:block">${started?'作業が終わるたびに記録ボタン':'動画を選んで「開始」'}</li>`};
 const renderEdit=()=>{if(tab!=='edit')return;const it=items();$('edBox').hidden=!em;$('edNone').hidden=!!it.length;
+  renderSubs();
   if(em&&itemValid(em)){const m=itemOf(em),st=st0(),b=emBound();
     $('edTitle').textContent=em.k==='i'?`${IRR}（${m.c}周）`:`#${m.i+1} ${tname(em.o)}（${m.c}周）`;
     for(const x of $('edBox').querySelectorAll('.which button'))x.setAttribute('aria-pressed',x.dataset.w===em.w);
@@ -1295,16 +1360,19 @@ const renderEdit=()=>{if(tab!=='edit')return;const it=items();$('edBox').hidden=
     return x.k==='r'?`<li data-n="${n}" class="${on?'on':''}"><span class="n num">${x.i+1}</span><span class="nm"><span class="sw" style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${colorOf(x.r.tid)};margin-right:6px"></span>${esc(tname(x.r))}<small>${x.c}周${x.r.memo?'・'+esc(x.r.memo):''}</small></span><span class="lp num">${fmt(x.lap)}</span><span class="d num">${x.ov>0?'⚠':''}${x.dur.toFixed(2)}</span></li>`
       :`<li data-n="${n}" class="irr ${on?'on':''}"><span class="n" style="color:var(--irr)">${ico('alert')}</span><span class="nm" style="color:var(--irr)">${IRR}<small>${x.c}周${x.x.memo?'・'+esc(x.x.memo):''}</small></span><span class="lp num">${fmt(x.lap)}</span><span class="d num">${x.dur.toFixed(2)}</span></li>`}).join('')};
 const statOf=d=>({n:d.length,avg:d.reduce((a,b)=>a+b,0)/(d.length||1),max:Math.max(...d),min:Math.min(...d),sum:d.reduce((a,b)=>a+b,0)});
+/* 集計カードの下に、細かい動作ごとの平均・最大・最小（区切った回だけ） */
+const subTable=g=>{if(!g.tid)return'';const n=subsOfTid(g.tid);if(!n)return'';const ds=n.map(()=>[]);for(const x of g.xs){const sp=subParts(x);if(sp)sp.forEach((p,k)=>{if(p.dur!=null)ds[k].push(p.dur)})}
+  return `<table class="subt num"><tr><th>細かい動作</th><th>平均</th><th>最大</th><th>最小</th><th>回数</th></tr>${n.map((nm,k)=>{const d=ds[k],s=d.length?statOf(d):null;return `<tr><td>${esc(nm)}</td>${s?`<td>${s.avg.toFixed(2)}</td><td>${s.max.toFixed(2)}</td><td>${s.min.toFixed(2)}</td>`:'<td>—</td><td>—</td><td>—</td>'}<td>${d.length}/${g.xs.length}</td></tr>`}).join('')}</table>`};
 const renderStats=()=>{if(tab!=='stats')return;const box=$('statsBox');if(!S||!items().length){box.innerHTML='<p class="none">まだ記録がありません</p>';return}
   const it=items(),groups=[];
-  for(const t of S.tasks){const xs=it.filter(x=>x.k==='r'&&x.r.tid===t.id);if(xs.length)groups.push({name:t.name||'（無名）',color:colorOf(t.id),xs})}
+  for(const t of S.tasks){const xs=it.filter(x=>x.k==='r'&&x.r.tid===t.id);if(xs.length)groups.push({name:t.name||'（無名）',color:colorOf(t.id),xs,tid:t.id})}
   const other=it.filter(x=>x.k==='r'&&!S.tasks.some(t=>t.id===x.r.tid));if(other.length)groups.push({name:'（削除した作業）',color:'#777',xs:other});
   const irr=it.filter(x=>x.k==='i');if(irr.length)groups.push({name:IRR,color:'var(--irr)',xs:irr,irr:true});
   box.innerHTML=groups.map((g,gi)=>{const d=g.xs.map(x=>x.dur),s=statOf(d),span=(s.max-s.min)||Math.max(0.2,s.max*0.2),lo=Math.max(0,s.min-span*0.15),hi=s.max+span*0.15,pos=x=>((x-lo)/((hi-lo)||1))*92+4;
     return `<div class="card"><div class="hd"><span class="sw" style="background:${g.color}"></span><b>${esc(g.name)}</b><span class="num" style="color:var(--sub);font-size:13px">${s.n}回${g.irr?'・合計 '+s.sum.toFixed(2)+'秒':''}</span></div>
      <div class="stats"><div><span>平均</span><strong class="num">${s.avg.toFixed(2)}</strong></div><div><span>最大</span><strong class="num">${s.max.toFixed(2)}</strong></div><div><span>最小</span><strong class="num">${s.min.toFixed(2)}</strong></div></div>
      <div class="dots"><span class="avg" style="left:${pos(s.avg)}%"></span>${g.xs.map((x,k)=>`<button data-g="${gi}" data-k="${k}" style="left:${pos(x.dur)}%;background:${g.color}" title="${x.c}周 ${x.dur.toFixed(2)}秒" aria-label="${x.c}周 ${x.dur.toFixed(2)}秒を開く"></button>`).join('')}</div>
-     <div class="dscale num"><span>${lo.toFixed(2)}秒</span><span>点＝各回（タップで修正へ）・点線＝平均</span><span>${hi.toFixed(2)}秒</span></div></div>`}).join('');
+     <div class="dscale num"><span>${lo.toFixed(2)}秒</span><span>点＝各回（タップで修正へ）・点線＝平均</span><span>${hi.toFixed(2)}秒</span></div>${subTable(g)}</div>`}).join('');
   /* 周ごとの合計 */
   const cyc=[...new Set(it.map(x=>x.c))].sort((a,b)=>a-b),cs=cyc.map(c=>({c,w:it.filter(x=>x.c===c&&x.k==='r').reduce((a,x)=>a+x.dur,0),q:it.filter(x=>x.c===c&&x.k==='i').reduce((a,x)=>a+x.dur,0)})),cm=Math.max(...cs.map(z=>z.w+z.q))||1;
   box.insertAdjacentHTML('beforeend',`<div class="card"><div class="hd"><b>周ごとの合計</b><span style="color:var(--sub);font-size:12px">濃い＝作業・橙＝イレギュラー</span></div>${cs.map(z=>`<div style="display:grid;grid-template-columns:3em minmax(0,1fr) 4.2em;gap:6px;align-items:center;margin-top:6px;font-size:13px"><span class="num">${z.c}周</span><span style="display:flex;height:14px;background:var(--card);border-radius:4px;overflow:hidden"><span style="width:${z.w/cm*100}%;background:var(--ac)"></span><span style="width:${z.q/cm*100}%;background:var(--irr)"></span></span><span class="num" style="text-align:right">${(z.w+z.q).toFixed(2)}</span></div>`).join('')}</div>`);
@@ -1334,7 +1402,8 @@ const renderPreview=()=>{if(!S||!S.tasks.length){$('preview').innerHTML='';retur
 const renderTasks=()=>{if(!S){$('tasks').innerHTML='';return}
   $('tasks').innerHTML=S.tasks.map((t,i)=>{const offs=t.every<=1?'':t.every<=8?`<span class="pills"><span>何周目</span>${Array.from({length:t.every},(_,k)=>`<button data-of="${i}" data-v="${k+1}" aria-pressed="${k+1===t.off}">${k+1}</button>`).join('')}</span>`:`<span class="pills"><span>何周目</span><input type="number" min="1" max="${t.every}" value="${t.off}" data-offn="${i}"></span>`;
     return `<div class="task"><div class="tp"><span class="sw" style="background:${colorOf(t.id)}"></span><input type="text" data-i="${i}" value="${esc(t.name)}" aria-label="作業${i+1}の名前"><button class="ic ghost" data-up="${i}" aria-label="上へ" ${i?'':'disabled'}>${ico('up')}</button><button class="ic ghost" data-del="${i}" aria-label="削除">${ico('trash')}</button></div>
-     <div class="rule">${ico('loop')}<span class="stepper"><button data-dec="${i}" aria-label="減らす" ${t.every<=1?'disabled':''}>${ico('minus')}</button><b>${t.every===1?'毎回':t.every+'回に1回'}</b><button data-inc="${i}" aria-label="増やす" ${t.every>=MAXN?'disabled':''}>${ico('plus')}</button></span>${offs}</div></div>`}).join('');
+     <div class="rule">${ico('loop')}<span class="stepper"><button data-dec="${i}" aria-label="減らす" ${t.every<=1?'disabled':''}>${ico('minus')}</button><b>${t.every===1?'毎回':t.every+'回に1回'}</b><button data-inc="${i}" aria-label="増やす" ${t.every>=MAXN?'disabled':''}>${ico('plus')}</button></span>${offs}</div>
+     <div class="subs">${ico('set')}<input type="text" data-subs="${i}" value="${esc((t.subs||[]).join('、'))}" placeholder="細かい動作（例：手を伸ばす、つかむ、運ぶ）" aria-label="${esc(t.name)}の細かい動作"></div></div>`}).join('');
   renderPreview();renderTpl()};
 /* 「次の作業」は作業そのもので覚えておき、並べ替え・削除・ループ変更のあとも同じ作業を指すようにする */
 const curTaskId=()=>{const c=norm(S.cur),t=seqOf(c.c)[c.p];return t?t.id:null};
@@ -1344,6 +1413,12 @@ const afterRule=()=>{keepNext(nextId);nextId=null;persist();render();renderTasks
 $('tasks').addEventListener('input',e=>{const i=e.target.dataset.i;if(i==null)return;S.tasks[+i].name=e.target.value;persist();renderRec();renderTL();renderPreview()});
 /* 名前を空のまま確定したら、番号つきの名前を入れる */
 $('tasks').addEventListener('focusout',e=>{const i=e.target.dataset.i;if(i==null)return;const t=S.tasks[+i];if(t&&!t.name.trim()){t.name='作業'+(+i+1);e.target.value=t.name;persist();render();renderPreview()}});
+/* 細かい動作の名前（、区切り）。数が減ったら、記録の区切りも後ろを切り詰める */
+$('tasks').addEventListener('change',e=>{const i=e.target.dataset.subs;if(i==null)return;const t=S.tasks[+i];if(!t)return;const nw=parseSubs(e.target.value),old=t.subs||[];
+  if(nw.join('、')===old.join('、')){e.target.value=nw.join('、');return}
+  t.subs=nw;let cut=0;for(const r of S.recs)if(r.tid===t.id&&r.cuts){const n=Math.max(0,nw.length-1);if(r.cuts.slice(n).some(c=>c!=null))cut++;r.cuts=r.cuts.slice(0,n);if(!r.cuts.length)delete r.cuts}
+  e.target.value=nw.join('、');persist();render();
+  if(nw.length===1)say('細かい動作は2つ以上あると区切れます');else if(cut)say('動作の数が減ったので、'+cut+'件の記録の後ろの区切りを消しました');else if(nw.length>1)say('修正タブで「'+t.name+'」の記録を選ぶと、細かい動作に区切れます')});
 $('tasks').addEventListener('change',e=>{const i=e.target.dataset.offn;if(i==null)return;nextId=curTaskId();const t=S.tasks[+i];t.off=Math.min(Math.max(1,parseInt(e.target.value,10)||1),t.every);afterRule()});
 $('tasks').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;nextId=curTaskId();
   if(d.up){const i=+d.up;[S.tasks[i-1],S.tasks[i]]=[S.tasks[i],S.tasks[i-1]]}
@@ -1398,8 +1473,9 @@ $('fileImp').addEventListener('change',async e=>{const f=e.target.files[0];e.tar
   try{const label=f.name.replace(/\.[^.]+$/,'').replace(/_観測$/,'');
     if(/\.(xlsx|xls)$/i.test(f.name)){if(typeof XLSX==='undefined')throw new Error('xlsxを読む機能を読み込めませんでした');
       const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),info=readInfo(wb),multi=wb.SheetNames.filter(n=>n.startsWith('記録_'));
-      if(multi.length){await finishImport(importParts(multi.map(n=>({rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''}),name:n.slice(3),sheet:n})),info,label));return}
-      const sh=wb.Sheets['記録']||wb.Sheets[wb.SheetNames[0]];await finishImport(importRows(XLSX.utils.sheet_to_json(sh,{header:1,defval:''}),info,label))}
+      const subR=n=>wb.Sheets[n]?XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''}):null;
+      if(multi.length){await finishImport(importParts(multi.map(n=>({rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''}),name:n.slice(3),sheet:n,subRows:subR('細分_'+n.slice(3))})),info,label));return}
+      const sh=wb.Sheets['記録']||wb.Sheets[wb.SheetNames[0]];await finishImport(importParts([{rows:XLSX.utils.sheet_to_json(sh,{header:1,defval:''}),name:'軸1',sheet:'記録',subRows:subR('細分')}],info,label))}
     else await finishImport(importRows(parseText(await f.text()),null,label))}
   catch(err){say('読み込めませんでした：'+(err&&err.message||err))}});
 $('pasteGo').onclick=async()=>{const txt=$('pasteIn').value;if(!txt.trim())return say('表を貼り付けてください');
@@ -1433,10 +1509,11 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('csv').val
 
 /* ---- 比較 ---- */
 const cmp={k:null,mode:'all',tiles:[],o:0,o0:0,t0:0,rate:0.5,playing:false,max:0,raf:0,hold:0};
-const cmpSegs=k=>{const it=items();if(k==='irr')return it.filter(x=>x.k==='i').map(x=>({a:x.beg,b:x.end,d:x.dur,lab:`${x.c}周目`,memo:x.x.memo||'',ov:0}));
+const cmpSegs=k=>{const it=items();if(typeof k==='string'&&k.includes('~')){const[tid,ks]=k.split('~'),j=+ks;return it.filter(x=>x.k==='r'&&x.r.tid===tid).map(x=>{const p=(subParts(x)||[])[j];return p&&p.dur!=null?{a:p.a,b:p.b,d:p.dur,lab:`#${x.i+1}・${x.c}周目`,memo:x.r.memo||'',ov:0}:null}).filter(Boolean)}
+  if(k==='irr')return it.filter(x=>x.k==='i').map(x=>({a:x.beg,b:x.end,d:x.dur,lab:`${x.c}周目`,memo:x.x.memo||'',ov:0}));
   return it.filter(x=>x.k==='r'&&x.r.tid===k).map(x=>({a:x.beg,b:x.end,d:x.dur,lab:`#${x.i+1}・${x.c}周目`,memo:x.r.memo||'',ov:x.ov}))};
-const cmpChips=()=>{const ch=S.tasks.map(t=>({k:t.id,n:t.name||'（無名）',c:cmpSegs(t.id).length,col:colorOf(t.id)})).filter(x=>x.c),ic=cmpSegs('irr').length;
-  $('cmpChips').innerHTML=ch.map(x=>`<button data-k="${esc(x.k)}" aria-pressed="${cmp.k===x.k}"><span style="width:10px;height:10px;border-radius:3px;background:${x.col}"></span>${esc(x.n)} <span class="num">${x.c}</span></button>`).join('')+(ic?`<button class="irrc" data-k="irr" aria-pressed="${cmp.k==='irr'}">${IRR} <span class="num">${ic}</span></button>`:'')
+const cmpChips=()=>{const ch=[];for(const t of S.tasks){const c=cmpSegs(t.id).length;if(!c)continue;ch.push({k:t.id,n:t.name||'（無名）',c,col:colorOf(t.id)});if(t.subs&&t.subs.length>1)t.subs.forEach((sn,j)=>{const k=t.id+'~'+j,c2=cmpSegs(k).length;if(c2)ch.push({k,n:'› '+sn,c:c2,col:colorOf(t.id),sub:1})})}const ic=cmpSegs('irr').length;
+  $('cmpChips').innerHTML=ch.map(x=>`<button data-k="${esc(x.k)}" class="${x.sub?'subc':''}" aria-pressed="${cmp.k===x.k}"><span style="width:10px;height:10px;border-radius:3px;background:${x.col}"></span>${esc(x.n)} <span class="num">${x.c}</span></button>`).join('')+(ic?`<button class="irrc" data-k="irr" aria-pressed="${cmp.k==='irr'}">${IRR} <span class="num">${ic}</span></button>`:'')
     +`<span class="sep"></span><button data-mode="all" aria-pressed="${cmp.mode==='all'}">全部</button><button data-mode="fs" aria-pressed="${cmp.mode==='fs'}">最速と最遅</button>`};
 const cmpStop=()=>{cmp.playing=false;cmp.wait=0;cancelAnimationFrame(cmp.raf);$('cmpGrid').classList.remove('loading');for(const t of cmp.tiles){t.v.pause();t.v.playbackRate=cmp.rate}$('cmpPlay').innerHTML=ico('play')};
 /* 動画の枠は使い回す（作業を切り替えても読み込み直さないので暗転しない）。タブを離れるときだけ手放す */
@@ -1600,6 +1677,7 @@ document.addEventListener('keydown',e=>{
     else if(k==='e'||k==='E')hit(()=>document.querySelector('#edBox .which [data-w=end]').click());
     else if(k==='n'||k==='N')hit(()=>$('edNow').click());
     else if(k==='i'||k==='I')hit(()=>$('edAddIrr').click());
+    else if((k==='s'||k==='S')&&!$('subBox').hidden)hit(()=>$('subNext').click());
     else if(k==='Delete')hit(()=>$('edDel').click());
   }},true);
 /* タイムライン：ホイールで横スクロール、Ctrl+ホイールで拡大・縮小 */
