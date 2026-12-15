@@ -171,7 +171,8 @@ h4{font-size:13px;color:var(--sub);font-weight:500;margin:16px 0 6px}
 @media(min-width:700px){.cmpGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:1100px){.cmpGrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 /* 少ないときは大きく並べる（小さく縮めすぎると映像が乱れて見えるため） */
-@media(min-width:700px){.cmpGrid.two,.cmpGrid.few{grid-template-columns:repeat(2,minmax(0,1fr))}.cmpGrid.few{max-width:max(560px,calc((100dvh - var(--top) - var(--nav) - 190px)*16/9));margin:0 auto}}
+/* 幅700px以上では列数と大きさをJSで決める（最速と最遅も横に並べる） */
+.cmpGrid.fit .tile.big{grid-column:auto}
 @keyframes cmpShow{to{opacity:1}}
 .cmpGrid.loading .tile::before{content:'読み込み中…';opacity:0;animation:cmpShow 0s .3s forwards;position:absolute;top:4px;left:50%;transform:translateX(-50%);z-index:2;font-size:11px;color:#fff;background:rgba(0,0,0,.6);padding:1px 8px;border-radius:6px}
 /* Android版Firefoxは、角丸＋はみ出し切り取りの中の動画や、動画の半透明化で描画が崩れるため使わない */
@@ -289,7 +290,6 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
   .tabs button[aria-current=page]{border-bottom-color:var(--ac)}
   .tabs button:hover{color:var(--ink);background:var(--card)}
   .cmpBar{bottom:0}
-  .cmpGrid.few{max-width:max(560px,calc((100dvh - var(--top) - 180px)*16/9))}
   /* 通知は下の中央に小さく */
   .toast{top:auto;bottom:24px;left:50%;right:auto;width:max-content;max-width:min(560px,90vw);transform:translate(-50%,10px)}
   .toast.on{transform:translate(-50%,0)}
@@ -1243,6 +1243,16 @@ const cmpLabel=()=>{$('cmpOff').textContent='+'+cmp.o.toFixed(2)+'秒';$('cmpRan
 /* 位置合わせ：もうその位置にいる動画は動かさない（動かすと読み直しになって遅れる） */
 const cmpSeek=(t,x)=>{if(t.v.readyState>=1&&Math.abs(t.v.currentTime-x)>0.02)t.v.currentTime=x};
 const cmpSet=o=>{cmp.o=Math.min(Math.max(0,o),cmp.max);for(const t of cmp.tiles)cmpSeek(t,Math.min(t.a+cmp.o,t.b));cmpLabel()};
+/* タイルの並べ方：幅700px以上では、画面（再生バーより上）に全部が収まり、いちばん大きくなる列数を選ぶ。
+   スマホでは2列のまま下にスクロール */
+const cmpLayout=()=>{const g=$('cmpGrid'),n=cmp.tiles.length;g.style.gridTemplateColumns='';g.style.maxWidth='';g.classList.remove('fit');
+  if(!n||innerWidth<700)return;
+  const gap=8,W=g.parentElement.clientWidth,tb=document.querySelector('.tabs'),cs=getComputedStyle(tb),navB=cs.bottom==='0px'&&cs.position==='fixed'?tb.offsetHeight:0;
+  const top=g.getBoundingClientRect().top+scrollY,H=Math.max(160,innerHeight-top-document.querySelector('.cmpBar').offsetHeight-navB-16);
+  const ar=(v.videoWidth&&v.videoHeight)?v.videoWidth/v.videoHeight:16/9;
+  let best=null;for(let c=1;c<=n;c++){const r=Math.ceil(n/c),w=Math.min((W-gap*(c-1))/c,((H-gap*(r-1))/r)*ar);if(!best||w>best.w+0.5)best={c,w}}
+  g.classList.add('fit');g.style.gridTemplateColumns=`repeat(${best.c},${Math.floor(best.w)}px)`;g.style.justifyContent='center'};
+addEventListener('resize',()=>{if(tab==='cmp')cmpLayout()});
 const cmpBuild=()=>{cmpStop();let segs=cmpSegs(cmp.k);cmpChips();
   if(!segs.length||!url){cmp.tiles=[];$('cmpGrid').innerHTML=`<p class="none" style="grid-column:1/-1">${url?'記録がありません':'動画を選ぶと比較できます'}</p>`;return}
   const ds=segs.map(s=>s.d),mn=Math.min(...ds),mx=Math.max(...ds);
@@ -1258,7 +1268,7 @@ const cmpBuild=()=>{cmpStop();let segs=cmpSegs(cmp.k);cmpChips();
     if(v2.readyState>=1)v2.currentTime=Math.min(s.a,s.b);else v2.addEventListener('loadedmetadata',()=>{const t=cmp.tiles.find(z=>z.v===v2);if(t)v2.currentTime=Math.min(t.a+cmp.o,t.b)},{once:true});
     return{el,v:v2,a:s.a,b:s.b}});
   for(let i=segs.length;i<cmpPool.length;i++)cmpPool[i].pause();
-  grid.replaceChildren(frag);grid.classList.toggle('two',segs.length<=2);grid.classList.toggle('few',segs.length>2&&segs.length<=4);
+  grid.replaceChildren(frag);cmpLayout();
   cmp.max=Math.max(...cmp.tiles.map(t=>t.b-t.a));$('cmpRange').max=r2(cmp.max);cmpSet(0)};
 /* 再生：全部の動画の準備ができてから一斉にスタート。ずれは位置を動かさず、再生速度を少し上げ下げして合わせる */
 const cmpActive=()=>cmp.tiles.filter(t=>t.a+cmp.o<t.b-0.005);
