@@ -170,6 +170,10 @@ h4{font-size:13px;color:var(--sub);font-weight:500;margin:16px 0 6px}
 .cmpGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 @media(min-width:700px){.cmpGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:1100px){.cmpGrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* 少ないときは大きく並べる（小さく縮めすぎると映像が乱れて見えるため） */
+@media(min-width:700px){.cmpGrid.two,.cmpGrid.few{grid-template-columns:repeat(2,minmax(0,1fr))}.cmpGrid.few{max-width:max(560px,calc((100dvh - var(--top) - var(--nav) - 190px)*16/9));margin:0 auto}}
+@keyframes cmpShow{to{opacity:1}}
+.cmpGrid.loading .tile::before{content:'読み込み中…';opacity:0;animation:cmpShow 0s .3s forwards;position:absolute;top:4px;left:50%;transform:translateX(-50%);z-index:2;font-size:11px;color:#fff;background:rgba(0,0,0,.6);padding:1px 8px;border-radius:6px}
 /* Android版Firefoxは、角丸＋はみ出し切り取りの中の動画や、動画の半透明化で描画が崩れるため使わない */
 .tile{position:relative;background:#000;cursor:pointer}
 .tile.big{grid-column:1/-1}
@@ -181,7 +185,7 @@ h4{font-size:13px;color:var(--sub);font-weight:500;margin:16px 0 6px}
 .tile .bd{position:absolute;top:4px;left:4px;font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;color:#fff}
 .tile .bd.fast{background:var(--ac)}.tile .bd.slow{background:var(--irr)}
 .tile .fin{position:absolute;top:4px;right:4px;font-size:11px;color:#fff;background:rgba(0,0,0,.6);padding:1px 6px;border-radius:6px}
-.cmpBar{position:sticky;bottom:calc(var(--nav) + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);padding:8px 0;margin-top:10px;display:grid;gap:6px}
+.cmpBar{z-index:3;position:sticky;bottom:calc(var(--nav) + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);padding:8px 0;margin-top:10px;display:grid;gap:6px}
 .cmpBar .row{margin:0;flex-wrap:nowrap}
 .cmpBar input[type=range]{flex:1;accent-color:var(--ac);min-height:36px}
 .cmpBar .off{min-width:5.5em;text-align:right;font-size:14px}
@@ -285,6 +289,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
   .tabs button[aria-current=page]{border-bottom-color:var(--ac)}
   .tabs button:hover{color:var(--ink);background:var(--card)}
   .cmpBar{bottom:0}
+  .cmpGrid.few{max-width:max(560px,calc((100dvh - var(--top) - 180px)*16/9))}
   /* 通知は下の中央に小さく */
   .toast{top:auto;bottom:24px;left:50%;right:auto;width:max-content;max-width:min(560px,90vw);transform:translate(-50%,10px)}
   .toast.on{transform:translate(-50%,0)}
@@ -1230,12 +1235,14 @@ const cmpSegs=k=>{const it=items();if(k==='irr')return it.filter(x=>x.k==='i').m
 const cmpChips=()=>{const ch=S.tasks.map(t=>({k:t.id,n:t.name||'（無名）',c:cmpSegs(t.id).length,col:colorOf(t.id)})).filter(x=>x.c),ic=cmpSegs('irr').length;
   $('cmpChips').innerHTML=ch.map(x=>`<button data-k="${esc(x.k)}" aria-pressed="${cmp.k===x.k}"><span style="width:10px;height:10px;border-radius:3px;background:${x.col}"></span>${esc(x.n)} <span class="num">${x.c}</span></button>`).join('')+(ic?`<button class="irrc" data-k="irr" aria-pressed="${cmp.k==='irr'}">${IRR} <span class="num">${ic}</span></button>`:'')
     +`<span class="sep"></span><button data-mode="all" aria-pressed="${cmp.mode==='all'}">全部</button><button data-mode="fs" aria-pressed="${cmp.mode==='fs'}">最速と最遅</button>`};
-const cmpStop=()=>{cmp.playing=false;cancelAnimationFrame(cmp.raf);for(const t of cmp.tiles)t.v.pause();$('cmpPlay').innerHTML=ico('play')};
+const cmpStop=()=>{cmp.playing=false;cmp.wait=0;cancelAnimationFrame(cmp.raf);$('cmpGrid').classList.remove('loading');for(const t of cmp.tiles){t.v.pause();t.v.playbackRate=cmp.rate}$('cmpPlay').innerHTML=ico('play')};
 /* 動画の枠は使い回す（作業を切り替えても読み込み直さないので暗転しない）。タブを離れるときだけ手放す */
 const cmpPool=[];
 const cmpClose=()=>{cmpStop();for(const v2 of cmpPool){v2.pause();v2.removeAttribute('src');v2.load()}cmpPool.length=0;cmp.tiles=[];$('cmpGrid').innerHTML=''};
 const cmpLabel=()=>{$('cmpOff').textContent='+'+cmp.o.toFixed(2)+'秒';$('cmpRange').value=cmp.o;for(const t of cmp.tiles){const f=t.a+cmp.o>=t.b-0.005;t.el.classList.toggle('done',f);t.el.querySelector('.fin').hidden=!f}};
-const cmpSet=o=>{cmp.o=Math.min(Math.max(0,o),cmp.max);for(const t of cmp.tiles)if(t.v.readyState>=1)t.v.currentTime=Math.min(t.a+cmp.o,t.b);cmpLabel()};
+/* 位置合わせ：もうその位置にいる動画は動かさない（動かすと読み直しになって遅れる） */
+const cmpSeek=(t,x)=>{if(t.v.readyState>=1&&Math.abs(t.v.currentTime-x)>0.02)t.v.currentTime=x};
+const cmpSet=o=>{cmp.o=Math.min(Math.max(0,o),cmp.max);for(const t of cmp.tiles)cmpSeek(t,Math.min(t.a+cmp.o,t.b));cmpLabel()};
 const cmpBuild=()=>{cmpStop();let segs=cmpSegs(cmp.k);cmpChips();
   if(!segs.length||!url){cmp.tiles=[];$('cmpGrid').innerHTML=`<p class="none" style="grid-column:1/-1">${url?'記録がありません':'動画を選ぶと比較できます'}</p>`;return}
   const ds=segs.map(s=>s.d),mn=Math.min(...ds),mx=Math.max(...ds);
@@ -1251,17 +1258,30 @@ const cmpBuild=()=>{cmpStop();let segs=cmpSegs(cmp.k);cmpChips();
     if(v2.readyState>=1)v2.currentTime=Math.min(s.a,s.b);else v2.addEventListener('loadedmetadata',()=>{const t=cmp.tiles.find(z=>z.v===v2);if(t)v2.currentTime=Math.min(t.a+cmp.o,t.b)},{once:true});
     return{el,v:v2,a:s.a,b:s.b}});
   for(let i=segs.length;i<cmpPool.length;i++)cmpPool[i].pause();
-  grid.replaceChildren(frag);
+  grid.replaceChildren(frag);grid.classList.toggle('two',segs.length<=2);grid.classList.toggle('few',segs.length>2&&segs.length<=4);
   cmp.max=Math.max(...cmp.tiles.map(t=>t.b-t.a));$('cmpRange').max=r2(cmp.max);cmpSet(0)};
+/* 再生：全部の動画の準備ができてから一斉にスタート。ずれは位置を動かさず、再生速度を少し上げ下げして合わせる */
+const cmpActive=()=>cmp.tiles.filter(t=>t.a+cmp.o<t.b-0.005);
+const cmpReady=t=>!t.v.seeking&&t.v.readyState>=3;
+const cmpGo=()=>{cmp.wait=0;for(const t of cmpActive()){t.v.playbackRate=cmp.rate;t.v.play().catch(()=>{})}cmp.o0=cmp.o;cmp.t0=performance.now();$('cmpGrid').classList.remove('loading')};
+const cmpArm=()=>{for(const t of cmp.tiles)t.v.pause();cmp.wait=performance.now()+4000;$('cmpGrid').classList.add('loading')};
 const cmpTick=()=>{if(!cmp.playing)return;const now=performance.now();
-  if(cmp.hold){if(now<cmp.hold){cmp.raf=requestAnimationFrame(cmpTick);return}cmp.hold=0;cmpSet(0);cmp.o0=0;cmp.t0=now;for(const t of cmp.tiles)t.v.play().catch(()=>{})}
+  if(cmp.hold){if(now<cmp.hold){cmp.raf=requestAnimationFrame(cmpTick);return}cmp.hold=0;cmpSet(0);cmpArm()}
+  /* 準備待ち（4秒たったら待たずに始める） */
+  if(cmp.wait){if(cmpActive().every(cmpReady)||now>cmp.wait)cmpGo();else{cmp.raf=requestAnimationFrame(cmpTick);return}}
+  /* 読み込みで止まっている動画があるあいだは、全体の時計も止めて待つ */
+  const act=cmpActive();if(act.some(t=>!cmpReady(t))){cmp.o0=cmp.o;cmp.t0=now;cmp.raf=requestAnimationFrame(cmpTick);return}
   cmp.o=cmp.o0+(now-cmp.t0)/1000*cmp.rate;
-  if(cmp.o>=cmp.max){cmp.o=cmp.max;cmpLabel();for(const t of cmp.tiles){t.v.pause();t.v.currentTime=t.b}cmp.hold=now+700;cmp.raf=requestAnimationFrame(cmpTick);return}
-  for(const t of cmp.tiles){const target=t.a+cmp.o;if(target>=t.b){if(!t.v.paused){t.v.pause();t.v.currentTime=t.b}}
-    else{if(t.v.paused&&t.v.readyState>=2){t.v.currentTime=target;t.v.play().catch(()=>{})}else if(Math.abs(t.v.currentTime-target)>0.2)t.v.currentTime=target}}
+  if(cmp.o>=cmp.max){cmp.o=cmp.max;cmpLabel();for(const t of cmp.tiles){t.v.pause();cmpSeek(t,t.b)}cmp.hold=now+700;cmp.raf=requestAnimationFrame(cmpTick);return}
+  for(const t of cmp.tiles){const target=t.a+cmp.o;
+    if(target>=t.b){if(!t.v.paused){t.v.pause();cmpSeek(t,t.b)}continue}
+    if(t.v.paused){t.v.playbackRate=cmp.rate;t.v.play().catch(()=>{});continue}
+    const d=t.v.currentTime-target;
+    if(Math.abs(d)>1)t.v.currentTime=target;   /* 大きくずれたときだけ位置を合わせ直す */
+    else{const r=Math.abs(d)<0.03?cmp.rate:cmp.rate*(1-Math.max(-0.25,Math.min(0.25,d*1.5)));if(Math.abs(t.v.playbackRate-r)>0.005)t.v.playbackRate=r}}
   cmpLabel();cmp.raf=requestAnimationFrame(cmpTick)};
-const cmpPlay=()=>{if(!cmp.tiles.length)return;if(cmp.playing){cmpStop();cmpSet(cmp.o);return}if(cmp.o>=cmp.max)cmpSet(0);cmp.playing=true;cmp.hold=0;cmp.o0=cmp.o;cmp.t0=performance.now();
-  for(const t of cmp.tiles){t.v.playbackRate=cmp.rate;if(t.a+cmp.o<t.b){t.v.currentTime=t.a+cmp.o;t.v.play().catch(()=>{})}}$('cmpPlay').innerHTML=ico('pause');cmp.raf=requestAnimationFrame(cmpTick)};
+const cmpPlay=()=>{if(!cmp.tiles.length)return;if(cmp.playing){cmpStop();cmpSet(cmp.o);return}if(cmp.o>=cmp.max)cmpSet(0);else cmpSet(cmp.o);
+  cmp.playing=true;cmp.hold=0;cmpArm();$('cmpPlay').innerHTML=ico('pause');cmp.raf=requestAnimationFrame(cmpTick)};
 $('cmpPlay').onclick=cmpPlay;$('cmpRestart').onclick=()=>{const p=cmp.playing;cmpStop();cmpSet(0);if(p)cmpPlay()};
 $('cmpBack').onclick=()=>{cmpStop();cmpSet(cmp.o-1/30)};$('cmpFwd').onclick=()=>{cmpStop();cmpSet(cmp.o+1/30)};
 $('cmpRange').addEventListener('input',e=>{cmpStop();cmpSet(+e.target.value)});
