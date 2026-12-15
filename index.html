@@ -50,8 +50,8 @@ body.t-stats .stage,body.t-cmp .stage{display:none}
 .tnow{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.62);color:#fff;font-size:13px;padding:2px 8px;border-radius:8px;pointer-events:none;display:flex;gap:6px;align-items:center}
 .tnow svg.i{width:13px;height:13px}.tnow small{opacity:.75;font-size:11px}
 @media (orientation:portrait) and (max-height:700px){.vid video{max-height:30vh;max-height:30dvh}}
-/* 再生バー：動画全体。どこを押しても、つかんで動かしてもよい（上下の余白も当たり判定） */
-.sk{position:relative;height:24px;margin:0 0 -2px;touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+/* 再生バー：動画全体。タイムラインの上の縁に半分重ねる。どこを押しても、つかんで動かしてもよい */
+.sk{position:relative;z-index:6;height:24px;margin:0 0 -12px;touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .skt{position:absolute;left:10px;right:10px;top:9px;height:6px;border-radius:3px;background:var(--line)}
 .skf{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--warn)}
 .sks{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed var(--ink);opacity:.6}
@@ -69,15 +69,15 @@ body.t-stats .stage,body.t-cmp .stage{display:none}
 .tlbar{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);margin-bottom:2px}
 .tlbar .sp{flex:1}
 .tlbar button{min-height:30px;min-width:34px;padding:0 6px;border-radius:8px;font-size:13px}
-.tl{position:relative;height:40px;overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:10px;background:var(--card);touch-action:pan-x;scrollbar-width:none}
+.tl{position:relative;height:52px;padding-top:12px;box-sizing:border-box;overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:10px;background:var(--card);touch-action:pan-x;scrollbar-width:none}
 .tl::-webkit-scrollbar{display:none}
-body.t-edit .tl{height:78px}
+body.t-edit .tl{height:88px}
 .tlin{position:relative;height:100%}
 .blk{position:absolute;top:4px;height:calc(100% - 20px);border-radius:4px;color:#fff;font-size:11px;line-height:1.2;padding:2px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;border:1px solid rgba(0,0,0,.15)}
 .blk.sel{outline:3px solid var(--ink);outline-offset:-1px;z-index:2}
 .iblk{position:absolute;bottom:3px;height:10px;border-radius:3px;background:repeating-linear-gradient(135deg,var(--irr) 0 4px,transparent 4px 7px);border:1px solid var(--irr);cursor:pointer}
 .iblk.sel{outline:2px solid var(--ink)}
-.ph{position:absolute;top:0;bottom:0;width:2px;background:var(--warn);pointer-events:none;z-index:3}
+.ph{position:absolute;top:-12px;bottom:0;width:2px;background:var(--warn);pointer-events:none;z-index:3}
 .stm{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed var(--ink);pointer-events:none;opacity:.6}
 .hdl{position:absolute;top:0;bottom:0;width:28px;margin-left:-14px;z-index:4;cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center}
 .hdl::before{content:'';width:8px;height:60%;border-radius:4px;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
@@ -324,7 +324,6 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
   <span class="tnow num" id="tnow" hidden><span id="tRelW" hidden><svg class="i"><use href="#i-flag"/></svg><span id="tRel"></span></span><small id="tAbs"></small></span>
   <div class="empty" id="vempty"><label class="btn"><svg class="i"><use href="#i-film"/></svg><span id="emptyMsg">動画を選ぶ</span><input type="file" id="file" accept="video/*"></label></div>
  </div>
- <div class="sk" id="sk" hidden role="slider" aria-label="再生位置" tabindex="0"><div class="skt"><div class="skf" id="skf"></div><div class="sks" id="sks" hidden></div></div><div class="skh" id="skh"></div></div>
  <div class="ctrl">
   <button class="ic" id="back" aria-label="戻る"><svg class="i"><use href="#i-back"/></svg></button>
   <button class="step num" id="step" title="移動する幅">1秒</button>
@@ -334,6 +333,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
  </div>
  <div class="tlw">
   <div class="tlbar" id="tlbar" hidden><span>タイムライン（端をドラッグで修正）</span><span class="sp"></span><button id="zOut" aria-label="縮小"><svg class="i"><use href="#i-minus"/></svg></button><button id="zIn" aria-label="拡大"><svg class="i"><use href="#i-plus"/></svg></button></div>
+  <div class="sk" id="sk" hidden role="slider" aria-label="再生位置" tabindex="0"><div class="skt"><div class="skf" id="skf"></div><div class="sks" id="sks" hidden></div></div><div class="skh" id="skh"></div></div>
   <div class="tl" id="tl" aria-label="タイムライン"><div class="tlin" id="tlin"></div></div>
  </div>
 </section>
@@ -677,7 +677,7 @@ const colorOf=tid=>{const i=S?S.tasks.findIndex(t=>t.id===tid):-1;return i<0?'#7
 let toastT;
 /* お知らせ。元に戻せる操作には「元に戻す」をつける（何段でも戻せる。ほかの操作をしたら無効） */
 const say=(t,undo)=>{const e=$('toast');e.textContent='';const sp=document.createElement('span');sp.textContent=t;e.append(sp);
-  if(undo){const b=document.createElement('button');b.className='tbtn';b.type='button';b.textContent='元に戻す';b.onclick=doUndo;e.append(b);e.classList.add('act')}else e.classList.remove('act');
+  if(undo){const b=document.createElement('button');b.className='tbtn';b.type='button';b.textContent=typeof undo==='function'?'戻す':'元に戻す';b.onclick=typeof undo==='function'?()=>{e.classList.remove('on','act');undo()}:doUndo;e.append(b);e.classList.add('act')}else e.classList.remove('act');
   e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on','act'),undo?6000:2600)};
 const snap=()=>JSON.stringify({tk:S.tk,recs:S.recs,irr:S.irr,irrOpen:S.irrOpen,cur:S.cur,start:S.start,tasks:S.tasks});
 let mutGen=0,undoStack=[],undoGen=-1,undoSid=null,undoBusy=false;
@@ -770,11 +770,24 @@ const skPos=()=>{const r=$('sk').getBoundingClientRect();return{l:r.left+10,w:Ma
 const skDraw=()=>{if($('sk').hidden)return;const d=v.duration&&isFinite(v.duration)?v.duration:0,f=d?Math.min(1,(v.currentTime||0)/d):0,w=$('sk').clientWidth-20;
   $('skf').style.width=(f*100)+'%';$('skh').style.left=(10+f*w)+'px';
   const st=S&&S.start!=null&&d;$('sks').hidden=!st;if(st)$('sks').style.left=(S.start/d*100)+'%'};
+/* 誤操作対策：
+   ・つまみ（前後22px）をつかんだときだけドラッグで動かせる
+   ・つまみ以外は、指を動かさずに短く押したときだけその位置へ移動（なぞっただけ・縦に動かしたときは何もしない）
+   ・大きく動いたときは「戻す」で前の位置に戻れる */
 let skWas=false,skRaf=0,skT=null;
 const skAt=ev=>{const d=v.duration;if(!d||!isFinite(d))return null;const p=skPos();return Math.min(Math.max(0,(ev.clientX-p.l)/p.w),1)*d};
-$('sk').addEventListener('pointerdown',e=>{if(!v.src)return;e.preventDefault();const sk=$('sk');sk.setPointerCapture(e.pointerId);sk.classList.add('drag');skWas=!v.paused;v.pause();
-  const go=ev=>{skT=skAt(ev);if(skT==null)return;if(!skRaf)skRaf=requestAnimationFrame(()=>{skRaf=0;if(skT!=null){v.currentTime=skT;skDraw()}})};go(e);
-  const up=()=>{sk.classList.remove('drag');sk.removeEventListener('pointermove',go);sk.removeEventListener('pointerup',up);sk.removeEventListener('pointercancel',up);if(skWas)v.play().catch(()=>{})};
+const skKnobX=()=>{const r=$('sk').getBoundingClientRect(),h=$('skh');return r.left+parseFloat(h.style.left||'10')};
+const skDone=(from,was)=>{const to=v.currentTime;if(Math.abs(to-from)>=0.5)say('移動しました '+fmt(from)+' → '+fmt(to),()=>{v.pause();v.currentTime=from;if(was)v.play().catch(()=>{})})};
+$('sk').addEventListener('pointerdown',e=>{if(!v.src||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();const sk=$('sk');sk.setPointerCapture(e.pointerId);
+  const from=v.currentTime,was=!v.paused,x0=e.clientX,y0=e.clientY,t0=Date.now(),grab=Math.abs(e.clientX-skKnobX())<=22;let moved=false,cancel=false;
+  if(grab){sk.classList.add('drag');v.pause()}
+  const go=ev=>{if(cancel)return;const dx=Math.abs(ev.clientX-x0),dy=Math.abs(ev.clientY-y0);
+    if(!moved&&(dx>8||dy>8)){moved=true;if(!grab||dy>dx*1.5&&dx<8){cancel=true;if(grab){sk.classList.remove('drag');v.currentTime=from;if(was)v.play().catch(()=>{})}return}}
+    if(!grab||!moved)return;skT=skAt(ev);if(skT==null)return;if(!skRaf)skRaf=requestAnimationFrame(()=>{skRaf=0;if(skT!=null&&!cancel){v.currentTime=skT;skDraw()}})};
+  const up=ev=>{sk.removeEventListener('pointermove',go);sk.removeEventListener('pointerup',up);sk.removeEventListener('pointercancel',up);sk.classList.remove('drag');skT=null;
+    if(cancel||ev.type==='pointercancel')return;
+    if(grab){if(was)v.play().catch(()=>{});skDone(from,was);return}
+    if(!moved&&Date.now()-t0<450){const t=skAt(ev);if(t!=null){v.currentTime=t;skDraw();skDone(from,was)}}};
   sk.addEventListener('pointermove',go);sk.addEventListener('pointerup',up);sk.addEventListener('pointercancel',up)});
 $('sk').addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();v.pause();seek(e.key==='ArrowLeft'?-1:1)}});
 const vdur=()=>v.duration&&isFinite(v.duration)?v.duration:Math.max(10,(S?lastEnd():0)+5);
