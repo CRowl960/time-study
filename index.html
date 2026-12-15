@@ -726,7 +726,120 @@ const addTrackSheets=(wb,suffix)=>{
   ws3['!ref']=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:Math.max(1,cycles.length),c:3}});
   ws3['!cols']=[{wch:6},{wch:13},{wch:15},{wch:10}];
   XLSX.utils.book_append_sheet(wb,ws,RN);XLSX.utils.book_append_sheet(wb,ws2,(suffix?'集計':'作業別集計')+suffix);XLSX.utils.book_append_sheet(wb,ws3,'周ごと'+suffix);
+  addAnalysis(wb,suffix,RN,data,names,cycles);
 };
+
+/* ================= 分析シート（表とグラフ） =================
+   SheetJSだけではグラフを書けないので、書き出したxlsx（zip）にグラフの部品を足す。
+   グラフはExcel・LibreOffice・Googleスプレッドシートで開ける普通のグラフだけを使う（箱ひげ図は積み上げ縦棒＋誤差範囲で作る） */
+const xe=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const quart=(a,p)=>{const s=a.slice().sort((x,y)=>x-y);if(!s.length)return 0;const i=(s.length-1)*p,lo=Math.floor(i),hi=Math.ceil(i);return s[lo]+(s[hi]-s[lo])*(i-lo)};
+const sdev=a=>{if(a.length<2)return 0;const m=a.reduce((x,y)=>x+y,0)/a.length;return Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/(a.length-1))};
+const colL=c=>XLSX.utils.encode_col(c);
+/* 目盛りの上限：切りのいい数にする（誤差範囲＝ひげがはみ出さないように） */
+const niceMax=x=>{if(!(x>0))return 1;const st=10**Math.floor(Math.log10(x))/2;return +(Math.ceil(x/st)*st).toFixed(6)};
+const PAL=['0B5D63','2F6DB3','7A4FB5','B0477A','5E7D1F','9A6A12','3D8B8B','6B5B4B','1F7A4D','8A3D2E'];
+const addAnalysis=(wb,suffix,RN,data,names0,cycles)=>{
+  const enc=XLSX.utils.encode_cell,SN='分析'+suffix,q=`'${SN.replace(/'/g,"''")}'!`,qr=`'${RN.replace(/'/g,"''")}'!`;
+  const occ=names0.map(n=>data.map((x,i)=>[x,i]).filter(([x])=>x[0]===n).map(([x,i])=>({v:x[2],row:i+2})));
+  const names=names0.filter((n,j)=>occ[j].length),oc=occ.filter(o=>o.length);
+  const ws={},put=(r,c,cell)=>ws[enc({r,c})]=cell,txt=(r,c,v)=>put(r,c,{t:'s',v});
+  const K=names.length,maxN=Math.max(1,...oc.map(o=>o.length));
+  txt(0,0,'作業ごとの分布（所要時間・秒）');
+  txt(1,0,'項目');names.forEach((n,j)=>txt(1,j+1,n));
+  const D0=23,D1=D0+maxN;/* 回ごとの表：24行目から（1始まり） */
+  const rng=j=>`${colL(j+1)}${D0+1}:${colL(j+1)}${D1}`;
+  const vals=oc.map(o=>o.map(x=>x.v));
+  const stat=[
+    ['回数',a=>a.length,(R)=>`COUNT(${R})`,'0'],
+    ['平均',a=>a.reduce((x,y)=>x+y,0)/a.length,R=>`AVERAGE(${R})`,'0.00'],
+    ['標準偏差',sdev,R=>`IF(COUNT(${R})<2,0,STDEV(${R}))`,'0.00'],
+    ['ばらつき（標準偏差÷平均）',a=>{const m=a.reduce((x,y)=>x+y,0)/a.length;return m?sdev(a)/m:0},(R,c)=>`IF(${c}4=0,0,${c}5/${c}4)`,'0.0%'],
+    ['最小',a=>Math.min(...a),R=>`MIN(${R})`,'0.00'],
+    ['第1四分位',a=>quart(a,.25),R=>`QUARTILE(${R},1)`,'0.00'],
+    ['中央値',a=>quart(a,.5),R=>`MEDIAN(${R})`,'0.00'],
+    ['第3四分位',a=>quart(a,.75),R=>`QUARTILE(${R},3)`,'0.00'],
+    ['最大',a=>Math.max(...a),R=>`MAX(${R})`,'0.00'],
+    ['合計',a=>a.reduce((x,y)=>x+y,0),R=>`SUM(${R})`,'0.00']];
+  const SV=stat.map(([,f])=>vals.map(a=>f(a)));
+  stat.forEach(([lab,,f,z],i)=>{txt(i+2,0,lab);names.forEach((n,j)=>{const c=colL(j+1);put(i+2,j+1,{t:'n',v:SV[i][j],f:f(rng(j),c),z})})});
+  const tot=SV[9].reduce((x,y)=>x+y,0);
+  txt(12,0,'時間の割合');names.forEach((n,j)=>{const c=colL(j+1);put(12,j+1,{t:'n',v:tot?SV[9][j]/tot:0,f:`IF(SUM($B$12:$${colL(K)}$12)=0,0,${c}12/SUM($B$12:$${colL(K)}$12))`,z:'0.0%'})});
+  /* 箱ひげ図の部品（積み上げ縦棒の高さと、ひげの長さ） */
+  txt(14,0,'グラフ用（箱ひげ図の部品）');
+  const box=[['箱の下端（第1四分位）',j=>SV[5][j],c=>`${c}8`],['箱の下半分（中央値−第1四分位）',j=>SV[6][j]-SV[5][j],c=>`${c}9-${c}8`],['箱の上半分（第3四分位−中央値）',j=>SV[7][j]-SV[6][j],c=>`${c}10-${c}9`],
+    ['下のひげ（第1四分位−最小）',j=>SV[5][j]-SV[4][j],c=>`${c}8-${c}7`],['上のひげ（最大−第3四分位）',j=>SV[8][j]-SV[7][j],c=>`${c}11-${c}10`]];
+  const BV=box.map(([,f])=>names.map((n,j)=>f(j)));
+  box.forEach(([lab,,f],i)=>{txt(15+i,0,lab);names.forEach((n,j)=>put(15+i,j+1,{t:'n',v:BV[i][j],f:f(colL(j+1)),z:'0.00'}))});
+  txt(21,0,'回ごとの所要時間（記録シートを参照）');txt(22,0,'回目');names.forEach((n,j)=>txt(22,j+1,n));
+  for(let k=0;k<maxN;k++){put(D0+k,0,{t:'n',v:k+1});oc.forEach((o,j)=>{if(o[k])put(D0+k,j+1,{t:'n',v:o[k].v,f:`${qr}C${o[k].row}`,z:'0.00'})})}
+  ws['!ref']=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:D1-1,c:Math.max(1,K)}});
+  ws['!cols']=[{wch:30}].concat(names.map(n=>({wch:Math.max(10,Math.min(24,String(n).length*2+2))})));
+  XLSX.utils.book_append_sheet(wb,ws,SN);
+  if(!K)return;
+  /* ---- グラフ ---- */
+  const nc=a=>`<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${a.length}"/>${a.map((v,i)=>v==null||v===''?'':`<c:pt idx="${i}"><c:v>${+(+v).toFixed(6)}</c:v></c:pt>`).join('')}</c:numCache>`;
+  const sc=a=>`<c:strCache><c:ptCount val="${a.length}"/>${a.map((v,i)=>`<c:pt idx="${i}"><c:v>${xe(v)}</c:v></c:pt>`).join('')}</c:strCache>`;
+  const numRef=(f,a)=>`<c:numRef><c:f>${xe(f)}</c:f>${nc(a)}</c:numRef>`,strRef=(f,a)=>`<c:strRef><c:f>${xe(f)}</c:f>${sc(a)}</c:strRef>`;
+  const rowRef=r=>`${q}$B$${r}:$${colL(K)}$${r}`,catNames=`<c:cat>${strRef(rowRef(2),names)}</c:cat>`;
+  const fill=c=>`<a:solidFill><a:srgbClr val="${c}"/></a:solidFill>`,ln=(c,w=12700)=>`<a:ln w="${w}">${fill(c)}</a:ln>`;
+  const txPr=`<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900"/></a:pPr><a:endParaRPr lang="ja-JP"/></a:p></c:txPr>`;
+  const axes=(ytitle,catTitle,horiz,ymax)=>`<c:catAx><c:axId val="111"/><c:scaling><c:orientation val="${horiz?'maxMin':'minMax'}"/></c:scaling><c:delete val="0"/><c:axPos val="${horiz?'l':'b'}"/>${catTitle?`<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:rPr lang="ja-JP" sz="900"/><a:t>${xe(catTitle)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`:''}<c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${txPr}<c:crossAx val="222"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`+
+    `<c:valAx><c:axId val="222"/><c:scaling><c:orientation val="minMax"/>${ymax?`<c:max val="${ymax}"/>`:''}<c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="${horiz?'b':'l'}"/><c:majorGridlines><c:spPr>${ln('E3E3E3',6350)}</c:spPr></c:majorGridlines><c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:rPr lang="ja-JP" sz="900"/><a:t>${xe(ytitle)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:numFmt formatCode="0.0" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${txPr}<c:crossAx val="111"/><c:crosses val="${horiz?'autoZero':'autoZero'}"/><c:crossBetween val="between"/></c:valAx>`;
+  const chart=(title,plot,legend)=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:p><a:pPr><a:defRPr sz="1200" b="1"/></a:pPr><a:r><a:rPr lang="ja-JP" sz="1200" b="1"/><a:t>${xe(title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>${plot}</c:plotArea>${legend==null?'':`<c:legend><c:legendPos val="b"/>${legend}<c:overlay val="0"/>${txPr}</c:legend>`}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart><c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:chartSpace>`;
+  const err=(dir,r,a)=>`<c:errBars><c:errDir val="y"/><c:errBarType val="${dir}"/><c:errValType val="cust"/><c:noEndCap val="0"/>${dir==='plus'?`<c:plus>${numRef(rowRef(r),a)}</c:plus><c:minus><c:numLit><c:formatCode>General</c:formatCode><c:ptCount val="1"/><c:pt idx="0"><c:v>0</c:v></c:pt></c:numLit></c:minus>`:`<c:plus><c:numLit><c:formatCode>General</c:formatCode><c:ptCount val="1"/><c:pt idx="0"><c:v>0</c:v></c:pt></c:numLit></c:plus><c:minus>${numRef(rowRef(r),a)}</c:minus>`}<c:spPr>${ln('333333',15875)}</c:spPr></c:errBars>`;
+  const bser=(i,tx,sp,r,a,extra='')=>`<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${xe(tx)}</c:v></c:tx><c:spPr>${sp}</c:spPr><c:invertIfNegative val="0"/>${extra}${catNames}<c:val>${numRef(rowRef(r),a)}</c:val></c:ser>`;
+  const charts=[];
+  /* 1. 箱ひげ図 */
+  charts.push(chart('作業ごとの所要時間のばらつき（箱ひげ図・◆は平均）',
+    `<c:barChart><c:barDir val="col"/><c:grouping val="stacked"/><c:varyColors val="0"/>`+
+    bser(0,'下端','<a:noFill/><a:ln><a:noFill/></a:ln>',16,BV[0],err('minus',19,BV[3]))+
+    bser(1,'第1四分位〜中央値',fill('8CC5C9')+ln('0B5D63'),17,BV[1])+
+    bser(2,'中央値〜第3四分位',fill('0B5D63')+ln('0B5D63'),18,BV[2],err('plus',20,BV[4]))+
+    `<c:gapWidth val="90"/><c:overlap val="100"/><c:axId val="111"/><c:axId val="222"/></c:barChart>`+
+    `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/><c:ser><c:idx val="3"/><c:order val="3"/><c:tx><c:v>平均</c:v></c:tx><c:spPr><a:ln><a:noFill/></a:ln></c:spPr><c:marker><c:symbol val="diamond"/><c:size val="8"/><c:spPr>${fill('E07020')}${ln('FFFFFF',6350)}</c:spPr></c:marker>${catNames}<c:val>${numRef(rowRef(4),SV[1])}</c:val><c:smooth val="0"/></c:ser><c:marker val="1"/><c:axId val="111"/><c:axId val="222"/></c:lineChart>`+
+    axes('所要時間（秒）','',false,niceMax(Math.max(...SV[8])*1.08)),`<c:legendEntry><c:idx val="0"/><c:delete val="1"/></c:legendEntry>`));
+  /* 2. 回ごとの推移 */
+  const cat2=`<c:cat>${numRef(`${q}$A$${D0+1}:$A$${D1}`,Array.from({length:maxN},(_,k)=>k+1))}</c:cat>`;
+  charts.push(chart('回ごとの所要時間の推移（作業別）',
+    `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`+names.map((n,j)=>{const col=PAL[j%PAL.length],a=Array.from({length:maxN},(_,k)=>oc[j][k]?oc[j][k].v:null);
+      return `<c:ser><c:idx val="${j}"/><c:order val="${j}"/><c:tx>${strRef(`${q}$${colL(j+1)}$23`,[n])}</c:tx><c:spPr>${ln(col,22225)}</c:spPr><c:marker><c:symbol val="circle"/><c:size val="5"/><c:spPr>${fill(col)}<a:ln><a:noFill/></a:ln></c:spPr></c:marker>${cat2}<c:val>${numRef(`${q}$${colL(j+1)}$${D0+1}:$${colL(j+1)}$${D1}`,a)}</c:val><c:smooth val="0"/></c:ser>`}).join('')+
+    `<c:marker val="1"/><c:axId val="111"/><c:axId val="222"/></c:lineChart>`+axes('所要時間（秒）','回目'),''));
+  /* 3. 周ごとの合計 */
+  const CN='周ごと'+suffix,qc=`'${CN.replace(/'/g,"''")}'!`,NC=Math.max(1,cycles.length);
+  const cw=cycles.map(c=>data.filter(x=>x[3]===c&&x[0]!==IRR).reduce((a,x)=>a+x[2],0)),ci=cycles.map(c=>data.filter(x=>x[3]===c&&x[0]===IRR).reduce((a,x)=>a+x[2],0));
+  const cat3=`<c:cat>${numRef(`${qc}$A$2:$A$${NC+1}`,cycles)}</c:cat>`;
+  charts.push(chart('周ごとの合計時間（作業とイレギュラー）',
+    `<c:barChart><c:barDir val="col"/><c:grouping val="stacked"/><c:varyColors val="0"/>`+
+    `<c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>作業</c:v></c:tx><c:spPr>${fill('0B5D63')}</c:spPr><c:invertIfNegative val="0"/>${cat3}<c:val>${numRef(`${qc}$B$2:$B$${NC+1}`,cw)}</c:val></c:ser>`+
+    `<c:ser><c:idx val="1"/><c:order val="1"/><c:tx><c:v>イレギュラー</c:v></c:tx><c:spPr>${fill('E07020')}</c:spPr><c:invertIfNegative val="0"/>${cat3}<c:val>${numRef(`${qc}$C$2:$C$${NC+1}`,ci)}</c:val></c:ser>`+
+    `<c:gapWidth val="60"/><c:overlap val="100"/><c:axId val="111"/><c:axId val="222"/></c:barChart>`+axes('合計時間（秒）','周'),''));
+  /* 4. 時間がかかっている作業（合計時間） */
+  charts.push(chart('作業ごとの合計時間（どこに時間がかかっているか）',
+    `<c:barChart><c:barDir val="bar"/><c:grouping val="clustered"/><c:varyColors val="0"/><c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>合計</c:v></c:tx><c:spPr>${fill('2F6DB3')}</c:spPr><c:invertIfNegative val="0"/><c:dLbls><c:numFmt formatCode="0.0" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${txPr}<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>${catNames}<c:val>${numRef(rowRef(12),SV[9])}</c:val></c:ser><c:gapWidth val="50"/><c:axId val="111"/><c:axId val="222"/></c:barChart>`+axes('合計時間（秒）','',true),null));
+  (wb._charts=wb._charts||[]).push({sheet:SN,col:K+2,charts});
+};
+/* 書き出したxlsxにグラフの部品（drawing・chart）を足す */
+const addCharts=(buf,wb)=>{if(!wb._charts||!wb._charts.length)return buf;const C=XLSX.CFB,z=C.read(new Uint8Array(buf),{type:'array'});
+  const get=p=>{const f=C.find(z,p);return f?new TextDecoder().decode(f.content):null},set=(p,t)=>{const b=new TextEncoder().encode(t);if(C.find(z,p))C.utils.cfb_del(z,p);C.utils.cfb_add(z,p,b)};
+  let ct=get('/[Content_Types].xml'),ci=0;
+  wb._charts.forEach((g,di)=>{const si=wb.SheetNames.indexOf(g.sheet)+1,dn=di+1;
+    const sp=`/xl/worksheets/sheet${si}.xml`;let sx=get(sp);if(!sx)return;
+    const rp=`/xl/worksheets/_rels/sheet${si}.xml.rels`;let rx=get(rp)||'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+    rx=rx.replace('</Relationships>',`<Relationship Id="rIdChart${dn}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${dn}.xml"/></Relationships>`);set(rp,rx);
+    if(!/xmlns:r=/.test(sx.slice(0,600)))sx=sx.replace('<worksheet ','<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ');
+    set(sp,sx.replace('</worksheet>',`<drawing r:id="rIdChart${dn}"/></worksheet>`));
+    const H=20,W=10;let anchors='',drels='';
+    g.charts.forEach((x,k)=>{ci++;const r0=k*(H+1);set(`/xl/charts/chart${ci}.xml`,x);
+      ct=ct.replace('</Types>',`<Override PartName="/xl/charts/chart${ci}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>`);
+      drels+=`<Relationship Id="rId${k+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${ci}.xml"/>`;
+      anchors+=`<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${g.col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${g.col+W}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0+H}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${k+2}" name="グラフ ${k+1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId${k+1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`});
+    set(`/xl/drawings/drawing${dn}.xml`,`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${anchors}</xdr:wsDr>`);
+    set(`/xl/drawings/_rels/drawing${dn}.xml.rels`,`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${drels}</Relationships>`);
+    ct=ct.replace('</Types>',`<Override PartName="/xl/drawings/drawing${dn}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>`)});
+  if(!/Extension="rels"/.test(ct))ct=ct.replace('<Default Extension="xml"','<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml"');
+  set('/[Content_Types].xml',ct);delete wb._charts;
+  return C.write(z,{fileType:'zip',type:'array'})};
 const build=()=>{
   syncTrackOf(S);const wb=XLSX.utils.book_new(),multi=S.tracks.length>1,used=new Set();
   for(const t of S.tracks){let sf='';if(multi){sf='_'+sheetSafe(t.name);let k=2;while(used.has(sf))sf='_'+sheetSafe(t.name).slice(0,21)+k++;used.add(sf)}
@@ -737,7 +850,8 @@ const build=()=>{
   ws4['!cols']=[{wch:20},{wch:18},{wch:8},{wch:12},{wch:16}];
   S.tracks.forEach(t=>delete t._sf);
   XLSX.utils.book_append_sheet(wb,ws4,'設定');
-  return XLSX.write(wb,{bookType:'xlsx',type:'array'});
+  const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+  try{return addCharts(out,wb)}catch(e){console.warn('グラフを付けられませんでした',e);return out}
 };
 const safeName=t=>String(t).replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').replace(/\.(xlsx|csv)$/i,'').trim().slice(0,120);
 const num=x=>{if(typeof x==='number')return x;const n=parseFloat(String(x==null?'':x).replace(/[^\d.\-]/g,''));return isNaN(n)?null:n};
