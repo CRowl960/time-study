@@ -273,6 +273,44 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
 }
 @media (prefers-reduced-motion:reduce){.lap,.toast{transition:none}.lap.ok,.lap.ng{animation:none}}
 </style>
+<style>
+/* ===== PC向けの調整（GitHub版だけ）。マウスとキーボードがある広い画面でだけ効く ===== */
+.pcOnly{display:none!important}
+@media (min-width:960px) and (hover:hover) and (pointer:fine){
+  .pcOnly{display:flex!important}
+  /* 下のタブをヘッダーの中央へ */
+  body{padding-bottom:16px!important}
+  .tabs{top:0;bottom:auto;left:50%;right:auto;transform:translateX(-50%);width:min(520px,46vw);height:var(--top);border:0!important;border-radius:0!important;background:none;padding:0;z-index:8}
+  .tabs button{flex-direction:row;gap:6px;min-height:var(--top);font-size:14px;border-bottom:3px solid transparent}
+  .tabs button[aria-current=page]{border-bottom-color:var(--ac)}
+  .tabs button:hover{color:var(--ink);background:var(--card)}
+  .cmpBar{bottom:0}
+  /* 通知は下の中央に小さく */
+  .toast{top:auto;bottom:24px;left:50%;right:auto;width:max-content;max-width:min(560px,90vw);transform:translate(-50%,10px)}
+  .toast.on{transform:translate(-50%,0)}
+  /* 動画を画面の高さいっぱいまで大きく */
+  .vid video{max-height:calc(100dvh - var(--top) - 250px)}
+  body.t-edit .vid video{max-height:calc(100dvh - var(--top) - 300px)}
+  /* タイムラインを大きく */
+  .tl{height:100px}
+  body.t-edit .tl{height:136px}
+  .blk{font-size:12px;padding:3px 6px}
+  .tl{scrollbar-width:thin}.tl::-webkit-scrollbar{display:block;height:8px}
+  /* マウスで触れたところを分かりやすく */
+  button:not(:disabled):hover{filter:brightness(.96)}
+  .blk:hover{filter:brightness(1.12)}
+  #list li{cursor:pointer}#list li:hover{background:var(--card)}
+  /* 集計は横に並べる */
+  #statsBox{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:12px;align-items:start}
+  #statsBox>.card{margin-bottom:0}
+  #statsBox>:not(.card){grid-column:1/-1}
+  /* ドラッグ＆ドロップ */
+  body.dropping::after{content:'ここに動画か記録ファイル（xlsx・CSV）を落とす';position:fixed;inset:12px;z-index:50;display:grid;place-items:center;border:3px dashed var(--ac);border-radius:18px;background:color-mix(in srgb,var(--bg) 85%,transparent);font-size:20px;font-weight:700;color:var(--ac);pointer-events:none}
+  kbd{font:600 12px/1 ui-monospace,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:3px 6px;background:var(--card);white-space:nowrap}
+  .keys{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center;margin:6px 0 14px;font-size:14px}
+  .keys h4{grid-column:1/-1;margin:8px 0 0;font-size:14px;color:var(--sub)}
+}
+</style>
 </head>
 <body class="t-rec">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -409,9 +447,37 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
   <button id="mSet"><svg class="i"><use href="#i-set"/></svg>作業とループの設定</button>
   <button id="mAxis"><svg class="i"><use href="#i-axis"/></svg>記録の軸</button>
   <button id="mInstall" hidden><svg class="i"><use href="#i-dl"/></svg>アプリとしてインストール</button>
+  <button id="mKeys" class="pcOnly"><svg class="i"><use href="#i-set"/></svg>キーボード操作</button>
   <label class="btn" style="justify-content:flex-start;min-height:52px"><svg class="i"><use href="#i-film"/></svg>新しい動画で始める<input type="file" id="file2" accept="video/*"></label>
   <label class="btn" style="justify-content:flex-start;min-height:52px"><svg class="i"><use href="#i-import"/></svg>ファイルから再開（xlsx・CSV）<input type="file" id="fileImp" accept=".xlsx,.xls,.csv,.tsv,.txt"></label>
  </div>
+</div></div>
+
+<!-- キーボード操作（PC版） -->
+<div class="ov" id="ovKeys"><div class="sh"><div class="hd"><h3>キーボード操作</h3><button class="ic ghost" data-close aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <div class="keys">
+  <h4>記録</h4>
+  <span><kbd>Space</kbd> <kbd>Enter</kbd></span><span>作業の終わりを記録（最初は開始）</span>
+  <span><kbd>I</kbd></span><span>イレギュラーの開始／終了</span>
+  <span><kbd>Z</kbd></span><span>最後の記録を取り消す</span>
+  <span><kbd>Ctrl</kbd>+<kbd>Z</kbd></span><span>通知に出ている「元に戻す」「戻す」を押す</span>
+  <h4>動画</h4>
+  <span><kbd>K</kbd></span><span>再生／一時停止（修正タブでは <kbd>Space</kbd> も）</span>
+  <span><kbd>←</kbd> <kbd>→</kbd></span><span>選んでいる幅だけ戻る／進む（記録タブ）</span>
+  <span><kbd>,</kbd> <kbd>.</kbd></span><span>1コマ戻る／進む</span>
+  <span><kbd>J</kbd> <kbd>L</kbd></span><span>1秒戻る／進む</span>
+  <h4>修正タブ</h4>
+  <span><kbd>↑</kbd> <kbd>↓</kbd></span><span>前／次の記録を選ぶ</span>
+  <span><kbd>←</kbd> <kbd>→</kbd></span><span>境目を1コマ動かす（<kbd>Shift</kbd>で0.1秒）</span>
+  <span><kbd>B</kbd> <kbd>E</kbd></span><span>始まり／終わりを選ぶ（もう一度でその位置へ移動）</span>
+  <span><kbd>N</kbd></span><span>今の位置にする</span>
+  <span><kbd>Delete</kbd></span><span>選んでいる記録を削除</span>
+  <h4>そのほか</h4>
+  <span><kbd>1</kbd>〜<kbd>4</kbd></span><span>記録・修正・集計・比較のタブ</span>
+  <span><kbd>Ctrl</kbd>+ホイール</span><span>タイムラインの拡大・縮小（ホイールだけなら横スクロール）</span>
+  <span><kbd>?</kbd></span><span>この一覧</span>
+ </div>
+ <p class="none" style="margin:0">動画や記録ファイル（xlsx・CSV）は、画面にドラッグ＆ドロップしても開けます。</p>
 </div></div>
 
 <!-- 保存一覧 -->
@@ -1225,6 +1291,48 @@ let ask=null;const mi=document.getElementById('mInstall');
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;mi.hidden=false});
 window.addEventListener('appinstalled',()=>{ask=null;mi.hidden=true});
 mi.addEventListener('click',async()=>{if(!ask)return;document.getElementById('ovMenu').classList.remove('open');ask.prompt();try{await ask.userChoice}catch(e){}ask=null;mi.hidden=true});
+}
+</script>
+<script>
+/* ===== PC向けの操作（GitHub版だけ） ===== */
+{
+const $=id=>document.getElementById(id),pc=matchMedia('(min-width:960px) and (hover:hover) and (pointer:fine)');
+const curTab=()=>(document.body.className.match(/t-(\w+)/)||[])[1];
+const openKeys=()=>{document.querySelectorAll('.ov.open').forEach(o=>o.classList.remove('open'));$('ovKeys').classList.add('open')};
+$('mKeys').addEventListener('click',openKeys);
+/* ボタンにショートカットを表示 */
+for(const[id,k]of[['lap','Space / Enter'],['irrBtn','I'],['undo','Z'],['play','K'],['back','←'],['fwd','→'],['edNow','N'],['edPrev','↑'],['edNext','↓'],['edDel','Delete'],['zIn','Ctrl+ホイール'],['zOut','Ctrl+ホイール']]){
+  const e=$(id);if(e)e.title=(e.getAttribute('aria-label')||e.textContent.trim()).trim()+'（'+k+'）'}
+document.addEventListener('keydown',e=>{
+  if(document.querySelector('.ov.open')||e.target.closest('input,textarea,select'))return;
+  const k=e.key,t=curTab(),v=$('v');
+  if((e.ctrlKey||e.metaKey)&&(k==='z'||k==='Z')){e.preventDefault();e.stopImmediatePropagation();const b=document.querySelector('#toast.on .tbtn');if(b)b.click();return}
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(k==='?'){e.preventDefault();e.stopImmediatePropagation();openKeys();return}
+  if(['1','2','3','4'].includes(k)){const b=document.querySelectorAll('.tabs button')[+k-1];if(b){e.preventDefault();e.stopImmediatePropagation();b.click()}return}
+  if((k==='j'||k==='J'||k==='l'||k==='L')&&v.src&&t!=='cmp'){e.preventDefault();e.stopImmediatePropagation();v.pause();v.currentTime=Math.max(0,Math.min(v.duration||1e9,v.currentTime+(k==='j'||k==='J'?-1:1)));return}
+  if(t==='edit'){
+    const hit=f=>{e.preventDefault();e.stopImmediatePropagation();f()};
+    if(k==='b'||k==='B')hit(()=>document.querySelector('#edBox .which [data-w=beg]').click());
+    else if(k==='e'||k==='E')hit(()=>document.querySelector('#edBox .which [data-w=end]').click());
+    else if(k==='n'||k==='N')hit(()=>$('edNow').click());
+    else if(k==='Delete')hit(()=>$('edDel').click());
+  }},true);
+/* タイムライン：ホイールで横スクロール、Ctrl+ホイールで拡大・縮小 */
+let zLast=0;
+$('tl').addEventListener('wheel',e=>{if(!pc.matches)return;const tl=$('tl');
+  if(e.ctrlKey||e.metaKey){e.preventDefault();const n=Date.now();if(n-zLast<120)return;zLast=n;$(e.deltaY<0?'zIn':'zOut').click();return}
+  if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.preventDefault();tl.scrollLeft+=e.deltaY}},{passive:false});
+/* ドラッグ＆ドロップで動画・記録ファイルを開く */
+let dc=0;
+const isFile=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('Files');
+addEventListener('dragenter',e=>{if(!isFile(e))return;e.preventDefault();dc++;document.body.classList.add('dropping')});
+addEventListener('dragleave',e=>{if(!isFile(e))return;if(--dc<=0){dc=0;document.body.classList.remove('dropping')}});
+addEventListener('dragover',e=>{if(isFile(e))e.preventDefault()});
+addEventListener('drop',e=>{if(!isFile(e))return;e.preventDefault();dc=0;document.body.classList.remove('dropping');const f=e.dataTransfer.files[0];if(!f)return;
+  const isVid=/^video\//.test(f.type)||/\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(f.name),isRec=/\.(xlsx|xls|csv|tsv|txt)$/i.test(f.name);
+  const id=isRec?'fileImp':isVid?(!$('v').getAttribute('src')?'file':'file2'):null;if(!id)return;
+  const dt=new DataTransfer();dt.items.add(f);const inp=$(id);inp.files=dt.files;inp.dispatchEvent(new Event('change',{bubbles:true}))});
 }
 </script>
 </body>
